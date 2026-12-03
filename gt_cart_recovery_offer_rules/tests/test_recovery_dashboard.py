@@ -340,6 +340,9 @@ class TestRecoveryDashboard(RecoveryCase):
     def test_access_proofs_cannot_be_exported_even_by_manager(self):
         order, offer = self.issued()
         reminder = self.env['gt.cart.recovery.reminder']._schedule(order, offer=offer)
+        self.assertNotIn('cart_access_digest', reminder.with_user(self.reader).fields_get())
+        with self.assertRaises(AccessError):
+            reminder.with_user(self.reader).read(['cart_access_digest'])
         exporter = self.make_user('phase5-manager-export', ADDON + '.group_recovery_manager,base.group_allow_export')
         self.assertFalse(reminder.with_user(exporter).fields_get()['cart_access_digest']['exportable'])
         for records, paths in [(reminder, ['cart_access_digest']), (offer, ['reminder_ids/cart_access_digest']),
