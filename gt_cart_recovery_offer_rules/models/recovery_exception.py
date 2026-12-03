@@ -40,6 +40,7 @@ class RecoveryException(models.Model):
     sale_order_id = fields.Many2one('sale.order', required=True, readonly=True, check_company=True)
     offer_id = fields.Many2one('gt.cart.recovery.offer', readonly=True, check_company=True)
     reminder_id = fields.Many2one('gt.cart.recovery.reminder', readonly=True, check_company=True)
+    transaction_id = fields.Many2one('payment.transaction', compute='_compute_transaction', string='Related protected payment')
     reason_code = fields.Char(required=True, readonly=True)
     category = fields.Selection([(v, v.title()) for v in ('financial', 'cart', 'communication', 'payment', 'system')], required=True, readonly=True)
     severity = fields.Selection([('warning', 'Warning'), ('error', 'Action required')], default='error', readonly=True)
@@ -56,6 +57,12 @@ class RecoveryException(models.Model):
     legacy_key = fields.Char(readonly=True, copy=False)
     _legacy_once = models.Constraint('UNIQUE(legacy_key)', 'Historical conditions are imported once.')
     _unresolved_condition = models.UniqueIndex("(sale_order_id, reason_code, COALESCE(offer_id, 0), COALESCE(reminder_id, 0)) WHERE state != 'resolved'")
+
+    @api.depends('offer_id.reservation_ids.state')
+    def _compute_transaction(self):
+        for record in self:
+            reservations = record.offer_id.reservation_ids.filtered(lambda r: r.state in ('pending', 'authorized', 'done', 'exception'))
+            record.transaction_id = reservations[:1].transaction_id
 
     def init(self):
         # Existing audit evidence must remain visible when replacing the old

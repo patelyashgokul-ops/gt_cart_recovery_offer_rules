@@ -59,7 +59,9 @@ class ReportingOffer(models.Model):
     def _transition(self, target, reason):
         if target == 'active':
             self._internal_update({'issued_rule_name': self.rule_id.name})
-        return super()._transition(target, reason)
+        result = super()._transition(target, reason)
+        self.env['gt.cart.recovery.exception']._record(self.original_order_id, reason, offer=self)
+        return result
 
     def action_open_reminders(self):
         self.ensure_one()
