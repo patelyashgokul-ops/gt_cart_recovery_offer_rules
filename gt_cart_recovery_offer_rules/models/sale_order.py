@@ -55,7 +55,9 @@ class SaleOrder(models.Model):
     def create(self, values_list):
         if any({'gt_recovery_activity_at', 'gt_recovery_episode', 'gt_recovery_lock_version'} & values.keys() for values in values_list):
             raise AccessError('Customer activity is maintained by verified website interactions.')
-        return super().create(values_list)
+        now = fields.Datetime.now()
+        return super().create([dict(values, gt_recovery_activity_at=now, gt_recovery_episode=False,
+                                    gt_recovery_lock_version=0) for values in values_list])
 
     def write(self, values):
         if {'gt_recovery_activity_at', 'gt_recovery_episode', 'gt_recovery_lock_version'} & values.keys():

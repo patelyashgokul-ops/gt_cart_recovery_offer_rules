@@ -242,7 +242,8 @@ class TestRecoveryWorkflow(RecoveryCase):
         for state, code in [('pending', 'PAYMENT_IN_PROGRESS'), ('authorized', 'PAYMENT_ALREADY_COMPLETED'),
                             ('done', 'PAYMENT_ALREADY_COMPLETED')]:
             # Fixture state writes do not contact a provider or invoke post-processing.
-            tx.with_context(payment_safe_write=True).write({'state': state})
+            self.env.cr.execute('UPDATE payment_transaction SET state = %s WHERE id = %s', [state, tx.id])
+            tx.invalidate_recordset(['state'])
             self.assertEqual(service._evaluate(cart)['reason_code'], code)
     def test_current_currency_limits(self):
         self.customer.email = 'recovery@example.test'
