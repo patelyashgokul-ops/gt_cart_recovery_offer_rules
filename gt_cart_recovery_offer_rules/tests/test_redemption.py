@@ -318,6 +318,7 @@ class TestRedemption(RecoveryCase):
 
     def test_provider_wrong_amount_or_currency_is_exception(self):
         for invalid in ({'amount': 186.5, 'currency_code': self.company.currency_id.name},
+                        {'amount': 187.501, 'currency_code': self.company.currency_id.name},
                         {'amount': 187.5, 'currency_code': 'INVALID'}):
             with self.subTest(invalid=invalid):
                 order, offer = self.applied()

@@ -4,6 +4,15 @@ from odoo.http import request
 
 from .redemption import RecoveryReservation, MESSAGE, trusted, internal
 from .recovery_rule import MANAGER
+from .margin_engine import _number
+
+
+def exact_amount(left, right):
+    """Frozen payments admit no sub-currency-increment over/undercharge."""
+    try:
+        return _number(left) == _number(right)
+    except (ValueError, ArithmeticError):
+        return False
 
 
 class RedemptionPayment(models.Model):
@@ -109,7 +118,7 @@ class RedemptionPayment(models.Model):
             snapshot = offer._validate_checkout(exclude_transaction=tx)
             if (tx.company_id != offer.company_id or tx.currency_id != offer.currency_id
                     or tx.partner_id != order.partner_invoice_id
-                    or tx.currency_id.compare_amounts(tx.amount, snapshot['order_total']) != 0):
+                    or not exact_amount(tx.amount, snapshot['order_total'])):
                 raise ValidationError('The cart has changed. Please review the final order total.')
             reservations = self.env['gt.cart.recovery.reservation'].sudo()
             super(RecoveryReservation, reservations).create({
@@ -138,11 +147,11 @@ class RedemptionPayment(models.Model):
         snapshot = reservation.snapshot
         mismatch = (self.sale_order_ids != order or self.currency_id != reservation.currency_id
                     or self.company_id != reservation.company_id or self.partner_id != order.partner_invoice_id
-                    or self.currency_id.compare_amounts(self.amount, reservation.amount)
+                    or not exact_amount(self.amount, reservation.amount)
                     or order.currency_id != reservation.currency_id
                     or order.company_id != reservation.company_id or order.website_id != reservation.website_id
                     or order.partner_id != offer.customer_id
-                    or order.currency_id.compare_amounts(order.amount_total, reservation.amount)
+                    or not exact_amount(order.amount_total, reservation.amount)
                     or order._recovery_fingerprint() != snapshot['fingerprint']
                     or offer._reward_signature() != snapshot['reward_signature'])
         if mismatch:
@@ -183,7 +192,7 @@ class RedemptionPayment(models.Model):
             reservation = self._recovery_reservation()
             if (amount_data is not None and (
                     not amount_data.get('amount') or not amount_data.get('currency_code')
-                    or self.currency_id.compare_amounts(amount_data['amount'], reservation.amount)
+                    or not exact_amount(amount_data['amount'], reservation.amount)
                     or amount_data['currency_code'] != reservation.currency_id.name)) or (
                     amount_data is None and self.state in ('authorized', 'done')
                     and self.provider_code not in ('custom', 'demo')) or (

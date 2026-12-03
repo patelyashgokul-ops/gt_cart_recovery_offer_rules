@@ -135,6 +135,7 @@ class PreparationReservation(models.Model):
         return super(RecoveryReservation, self.sudo()).write(values)
 
     def _claim_preparation(self):
+        from .redemption_payment import exact_amount
         self.ensure_one()
         offer = self.offer_id
         offer._lock_redemption()
@@ -147,8 +148,8 @@ class PreparationReservation(models.Model):
         # Exactly this reserved transaction, never another attempt, can proceed.
         snapshot = offer._validate_checkout(exclude_transaction=tx, reservation=self)
         if (tx.currency_id != self.currency_id or tx.company_id != self.company_id
-                or tx.currency_id.compare_amounts(tx.amount, self.amount)
-                or tx.currency_id.compare_amounts(snapshot['order_total'], self.amount)):
+                or not exact_amount(tx.amount, self.amount)
+                or not exact_amount(snapshot['order_total'], self.amount)):
             raise ValidationError(MESSAGE)
         if tx.provider_code not in SUPPORTED_PROVIDERS or tx.operation not in ('online_direct', 'online_redirect') or tx.tokenize:
             raise ValidationError('This payment method is not supported for this recovery offer.')
