@@ -158,13 +158,16 @@ class RedemptionOffer(models.Model):
         result = self.env['gt.cart.recovery.service'].sudo()._evaluate(self.original_order_id.sudo(), prior_offer=self.sudo())
         return 'allowed' if result['eligible'] else 'suppressed'
 
-    def _current_redemption_result(self):
+    def _current_redemption_result(self, exclude_transaction=None):
         order = self.original_order_id
         if (self.state != 'active' or self.expires_at <= fields.Datetime.now()
                 or order.state != 'draft' or not order.website_id.gt_cart_recovery_enabled
                 or not self.rule_id.active or order._recovery_fingerprint() != self.cart_fingerprint):
             raise ValidationError(MESSAGE)
-        states = set(order.sudo().transaction_ids.mapped('state'))
+        transactions = order.sudo().transaction_ids
+        if exclude_transaction:
+            transactions -= exclude_transaction
+        states = set(transactions.mapped('state'))
         if states - {'cancel', 'error'}:
             raise ValidationError('Payment is already being processed. Please review your order.')
         result = self.env['gt.cart.recovery.margin.engine'].sudo()._evaluate_cart(
@@ -280,12 +283,12 @@ class RedemptionOffer(models.Model):
                 or self._reward_signature() != self.application_snapshot['reward_signature']):
             raise ValidationError(MESSAGE)
 
-    def _validate_checkout(self):
+    def _validate_checkout(self, exclude_transaction=None):
         self.ensure_one()
         self._lock_redemption()
         if not self.applied_at or self._protected_reservation():
             raise ValidationError(MESSAGE)
-        result = self._current_redemption_result()
+        result = self._current_redemption_result(exclude_transaction=exclude_transaction)
         self._validate_reward_snapshot()
         snapshot = self._economic_snapshot(result)
         self._internal_update({'checkout_snapshot': snapshot, 'redemption_status': 'validated'})
@@ -323,6 +326,7 @@ class RedemptionOffer(models.Model):
         return result
 
     def _revalidate(self):
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
         if self._protected_reservation():
             return self.env['gt.cart.recovery.service']._result('PAYMENT_IN_PROGRESS')
         if self.applied_at and self.state == 'active':

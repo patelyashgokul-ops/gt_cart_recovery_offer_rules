@@ -34,7 +34,7 @@ class RedemptionPayment(models.Model):
                     raise AccessError(MESSAGE)
             elif not (self.env.su or self.env.user.has_group(MANAGER)):
                 raise AccessError(MESSAGE)
-            snapshot = offer._validate_checkout()
+            snapshot = offer._validate_checkout(exclude_transaction=tx)
             if (tx.company_id != offer.company_id or tx.currency_id != offer.currency_id
                     or tx.partner_id != order.partner_invoice_id
                     or tx.currency_id.compare_amounts(tx.amount, snapshot['order_total']) != 0):
@@ -103,8 +103,28 @@ class RedemptionPayment(models.Model):
         # the provider amount inside _process. Keep that standard evidence intact.
         result = super()._process(payment_data)
         if self._recovery_reservation():
+            amount_data = self._extract_amount_data(payment_data)
+            reservation = self._recovery_reservation()
+            if (amount_data is not None and (
+                    not amount_data.get('amount') or not amount_data.get('currency_code')
+                    or self.currency_id.compare_amounts(amount_data['amount'], reservation.amount)
+                    or amount_data['currency_code'] != reservation.currency_id.name)) or (
+                    amount_data is None and self.state in ('authorized', 'done')):
+                reservation.offer_id._lock_redemption()
+                reservation._set_state('exception')
+                reservation.offer_id._internal_update({'redemption_status': 'exception', 'exception_reason': 'PROVIDER_AMOUNT_RECONCILIATION_EXCEPTION'})
+                reservation.offer_id._audit_redemption('payment_exception', 'PROVIDER_AMOUNT_RECONCILIATION_EXCEPTION', once=True)
             self._recovery_sync()
         return result
+
+    def _post_process_with_lock(self):
+        # Native Odoo locks the transaction here. Acquire parent business locks
+        # first, consistently with application and cancellation.
+        for tx in self.sorted('id'):
+            reservation = tx._recovery_reservation()
+            if reservation:
+                reservation.offer_id._lock_redemption()
+        return super()._post_process_with_lock()
 
     def _post_process(self):
         safe = self.browse()

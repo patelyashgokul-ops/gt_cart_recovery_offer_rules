@@ -4,7 +4,7 @@
         <field name="model">gt.cart.recovery.evaluate.wizard</field>
         <field name="arch" type="xml">
             <form string="Evaluate Website Cart">
-                <div class="alert alert-info" role="status">Internal backend offers only. Website redemption and automatic reminders are not yet implemented.</div>
+                <div class="alert alert-info" role="status">Evaluate or generate protected recovery offers. Automated reminders are not enabled.</div>
                 <group>
                     <field name="order_id" domain="[('website_id', '!=', False)]"/>
                     <field name="company_id"/><field name="website_id"/>

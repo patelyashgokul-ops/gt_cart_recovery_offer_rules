@@ -99,7 +99,8 @@ class RedemptionOrder(models.Model):
                 if not (self.env.su or self.env.user.has_group(MANAGER)):
                     raise AccessError('Recovery order confirmation requires verified payment or a Recovery Manager.')
                 snapshots[offer.id] = offer._validate_checkout() | {'confirmation_evidence': 'manager_offline', 'user_id': self.env.uid}
-        result = super(RedemptionOrder, internal(self)).action_confirm()
+        pending = self.filtered(lambda order: not (order._recovery_offer() and order.state == 'sale'))
+        result = super(RedemptionOrder, internal(pending)).action_confirm() if pending else True
         for order in self:
             offer = order._recovery_offer()
             if offer and offer.id in snapshots and order.state == 'sale':
