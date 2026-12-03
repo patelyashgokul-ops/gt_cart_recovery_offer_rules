@@ -1,12 +1,8 @@
-import logging
-
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .redemption import trusted, internal, MESSAGE
 from .recovery_rule import MANAGER
-
-_logger = logging.getLogger(__name__)
 
 
 class RedemptionOrder(models.Model):
@@ -170,6 +166,13 @@ class RedemptionLine(models.Model):
         if trusted(self.env):
             return
         self.check_access('unlink' if deleting else 'write')
+        # Native website rendering clears alerts on all lines. These metadata
+        # writes do not alter commercial pricing or the managed allocation.
+        noncommercial = {'name', 'sequence', 'alerts', 'qty_delivered', 'qty_delivered_method',
+                         'qty_delivered_percent', 'qty_invoiced', 'qty_invoiced_posted',
+                         'qty_to_invoice', 'invoice_status', 'invoice_lines', 'move_ids'}
+        if not deleting and values and set(values) <= noncommercial:
+            return
         for order in self.order_id.sorted('id'):
             order._recovery_lock_cart()
             offer = order._recovery_offer()
@@ -179,9 +182,6 @@ class RedemptionLine(models.Model):
                 raise ValidationError('Payment is being processed. This order cannot be changed.')
             managed = self & order._recovery_managed_lines()
             if managed and (deleting or values and set(values) - {'name', 'sequence'}):
-                _logger.warning('Recovery reward mutation rejected: fields=%s delete=%s',
-                                sorted(key for key in (values or {}) if key in self._fields), deleting,
-                                stack_info=True)
                 raise ValidationError('The recovery reward cannot be edited. Review your recovery offer.')
 
     @api.model_create_multi

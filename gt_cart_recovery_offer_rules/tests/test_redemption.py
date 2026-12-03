@@ -101,6 +101,7 @@ class TestRedemption(RecoveryCase):
         order, offer = self.applied()
         before = offer._reward_signature()
         self.assertFalse(order._update_cart_taxes_and_prices())
+        order._clear_alerts()
         self.assertEqual(offer._reward_signature(), before)
         self.assertEqual(order.amount_total, 187.5)
         self.assertTrue(offer._validate_checkout())
