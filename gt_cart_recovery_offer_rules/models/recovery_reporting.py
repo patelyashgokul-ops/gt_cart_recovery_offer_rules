@@ -111,6 +111,8 @@ class ReportingReminder(models.Model):
     def _export_rows(self, fields, *, _is_toplevel_call=True):
         if any(path and path[0].split('@')[0] == 'cart_access_digest' for path in fields):
             raise AccessError('Recovery access proofs cannot be exported.')
+        if any(len(path) > 1 and path[0] == 'mail_id' for path in fields):
+            raise AccessError('Credential-bearing recovery mail payloads cannot be exported through recovery reports.')
         return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
 
 

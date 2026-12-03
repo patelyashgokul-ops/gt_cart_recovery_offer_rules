@@ -342,7 +342,8 @@ class TestRecoveryDashboard(RecoveryCase):
         reminder = self.env['gt.cart.recovery.reminder']._schedule(order, offer=offer)
         exporter = self.make_user('phase5-manager-export', ADDON + '.group_recovery_manager,base.group_allow_export')
         self.assertFalse(reminder.with_user(exporter).fields_get()['cart_access_digest']['exportable'])
-        for records, paths in [(reminder, ['cart_access_digest']), (offer, ['reminder_ids/cart_access_digest'])]:
+        for records, paths in [(reminder, ['cart_access_digest']), (offer, ['reminder_ids/cart_access_digest']),
+                (reminder, ['mail_id/body_html']), (offer, ['reminder_ids/mail_id/body_html'])]:
             with self.assertRaises(AccessError):
                 records.with_user(exporter).export_data(paths)
 
