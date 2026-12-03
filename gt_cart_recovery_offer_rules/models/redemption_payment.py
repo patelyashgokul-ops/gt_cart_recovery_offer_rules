@@ -126,6 +126,17 @@ class RedemptionPayment(models.Model):
                 reservation.offer_id._lock_redemption()
         return super()._post_process_with_lock()
 
+    def try_lock_for_update(self, *, allow_referencing=False, limit=None):
+        # payment.data._cron_process calls this before taking the native tx lock.
+        # Include source transactions because captures/voids can lock them too.
+        offers = (self | self.source_transaction_id).sale_order_ids.sudo().gt_recovery_offer_id
+        for offer in offers.sorted(lambda item: item.original_order_id.id):
+            offer._lock_redemption()
+            reservation = offer._protected_reservation()
+            if reservation:
+                self.env.cr.execute('SELECT id FROM gt_cart_recovery_reservation WHERE id = %s FOR UPDATE', [reservation.id])
+        return super().try_lock_for_update(allow_referencing=allow_referencing, limit=limit)
+
     def _post_process(self):
         safe = self.browse()
         for tx in self:

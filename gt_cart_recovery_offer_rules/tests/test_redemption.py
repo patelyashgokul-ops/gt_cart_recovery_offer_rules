@@ -183,7 +183,7 @@ class TestRedemption(RecoveryCase):
         for included in (False, True):
             with self.subTest(included=included):
                 order = self.cart()
-                tax = self.env['account.tax'].create({'name': 'Recovery 10%', 'amount': 10, 'amount_type': 'percent',
+                tax = self.env['account.tax'].create({'name': f'Recovery 10 percent {included}', 'amount': 10, 'amount_type': 'percent',
                     'type_tax_use': 'sale', 'company_id': self.company.id, 'price_include_override': 'tax_included' if included else 'tax_excluded'})
                 order.order_line.write({'tax_ids': [Command.set(tax.ids)], 'price_unit': 220 if included else 200})
                 offer = self.env[OFFER].browse(self.env['gt.cart.recovery.service']._generate(order)['offer_id'])
@@ -289,3 +289,78 @@ class TestRedemption(RecoveryCase):
         self.assertEqual(offer.state, 'cancelled')
         self.assertFalse(offer.redeemed_at)
         self.assertFalse(offer.recovered_order_id)
+
+    def test_provider_processing_valid_and_duplicate(self):
+        order, offer = self.applied()
+        tx = self.transaction(order)
+
+        def authorized(record, data):
+            self.set_transaction_state(record, 'authorized')
+
+        with patch.object(type(tx), '_apply_updates', authorized), patch.object(type(tx), '_extract_amount_data',
+                return_value={'amount': 187.5, 'currency_code': order.currency_id.name}):
+            tx.with_context(payment_safe_write=True)._process({'fixture': True})
+            tx.with_context(payment_safe_write=True)._process({'fixture': True})
+        self.assertEqual(tx._recovery_reservation().state, 'authorized')
+        tx._check_amount_and_confirm_order()
+        self.assertEqual(offer.state, 'redeemed')
+
+    def test_provider_wrong_amount_or_currency_is_exception(self):
+        for invalid in ({'amount': 186.5, 'currency_code': self.company.currency_id.name},
+                        {'amount': 187.5, 'currency_code': 'INVALID'}):
+            with self.subTest(invalid=invalid):
+                order, offer = self.applied()
+                tx = self.transaction(order)
+
+                def done(record, data):
+                    self.set_transaction_state(record, 'done')
+
+                with patch.object(type(tx), '_apply_updates', done), patch.object(type(tx), '_extract_amount_data', return_value=invalid):
+                    tx.with_context(payment_safe_write=True)._process({'fixture': True})
+                self.assertEqual(tx._recovery_reservation().state, 'exception')
+                self.assertFalse(tx._check_amount_and_confirm_order())
+                self.assertFalse(offer.redeemed_at)
+
+    def test_original_identity_and_pricing_context_changes(self):
+        for kind in ('partner', 'pricelist', 'currency', 'fiscal_position', 'tax'):
+            with self.subTest(kind=kind):
+                order, offer = self.applied()
+                if kind == 'partner':
+                    order.partner_id = self.env['res.partner'].create({'name': 'Different customer'})
+                elif kind == 'pricelist':
+                    order.pricelist_id = self.env['product.pricelist'].create({'name': 'Different prices', 'currency_id': order.currency_id.id})
+                elif kind == 'currency':
+                    currency = self.make_currency(code='ZCR')
+                    order.pricelist_id = self.env['product.pricelist'].create({'name': 'Different currency', 'currency_id': currency.id})
+                elif kind == 'fiscal_position':
+                    order.fiscal_position_id = self.env['account.fiscal.position'].create({'name': 'Different fiscal position'})
+                else:
+                    tax = self.env['account.tax'].create({'name': 'Changed tax', 'amount': 3, 'type_tax_use': 'sale'})
+                    (order.order_line - order._recovery_managed_lines()).tax_ids = tax
+                with self.assertRaises(ValidationError):
+                    offer._validate_checkout()
+
+    def test_unsupported_tax_allocation_fails_closed(self):
+        order = self.cart()
+        tax = self.env['account.tax'].create({'name': 'Unsupported fixed tax', 'amount_type': 'fixed', 'amount': 1, 'type_tax_use': 'sale'})
+        order.order_line.tax_ids = tax
+        offer = self.env[OFFER].browse(self.env['gt.cart.recovery.service']._generate(order)['offer_id'])
+        self.assertFalse(offer._apply_redemption())
+        self.assertFalse(order.applied_coupon_ids)
+        self.assertFalse(order._recovery_managed_lines())
+
+    def test_rounding_currencies_apply_exact_approved_amount(self):
+        for increment, code in ((0.05, 'QCR'), (1, 'RCR')):
+            with self.subTest(increment=increment):
+                currency = self.make_currency(rounding=increment, code=code, rate=1)
+                order = self.make_cart(self.line(price=200), currency=currency)
+                self.customer.email = 'rounding@example.test'
+                self.product.standard_price = 150
+                self.rule.maximum_discount_percent = 15
+                self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s',
+                    [fields.Datetime.now() - timedelta(hours=3), order.id])
+                order.invalidate_recordset()
+                offer = self.env[OFFER].browse(self.env['gt.cart.recovery.service']._generate(order)['offer_id'])
+                self.assertTrue(offer._apply_redemption())
+                self.assertEqual(offer.actual_discount, offer.approved_discount)
+                self.assertGreaterEqual(offer.application_snapshot['margin'], 20)
