@@ -454,6 +454,10 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertEqual(reminder.state, 'suppressed')
 
     def test_protected_actions_and_mail_mutations(self):
+        for name, value in (('gt_recovery_activated_at', '2000-01-01'), ('gt_recovery_email_enabled', True)):
+            with self.assertRaises(AccessError):
+                self.env['website'].with_context(**{'default_' + name: value}).create({
+                    'name': 'Forbidden activation defaults', 'company_id': self.company.id})
         reminder = self.reminder()
         for action in ('action_queue', 'action_retry', 'action_cancel'):
             with self.assertRaises(AccessError):

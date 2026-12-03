@@ -12,8 +12,8 @@ _logger = logging.getLogger(__name__)
 class AutomationWebsite(models.Model):
     _inherit = 'website'
 
-    gt_recovery_automation_enabled = fields.Boolean(string='Enable recovery automation', default=False, groups=MANAGER)
-    gt_recovery_email_enabled = fields.Boolean(string='Send automatic customer emails', default=False, groups=MANAGER)
+    gt_recovery_automation_enabled = fields.Boolean(string='Enable recovery automation', default=False, copy=False, groups=MANAGER)
+    gt_recovery_email_enabled = fields.Boolean(string='Send automatic customer emails', default=False, copy=False, groups=MANAGER)
     gt_recovery_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
     gt_recovery_email_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
     gt_recovery_last_processed_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
@@ -34,6 +34,9 @@ class AutomationWebsite(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         protected = {'gt_recovery_activated_at', 'gt_recovery_email_activated_at', 'gt_recovery_last_processed_at'}
+        control_fields = protected | {'gt_recovery_automation_enabled', 'gt_recovery_email_enabled'}
+        if any('default_' + name in self.env.context for name in control_fields):
+            raise AccessError('Automation activation cannot be supplied through context defaults.')
         if any(protected & v.keys() for v in vals_list):
             raise AccessError('Automation timestamps are maintained internally.')
         if any(v.get('gt_recovery_automation_enabled') or v.get('gt_recovery_email_enabled') for v in vals_list):
