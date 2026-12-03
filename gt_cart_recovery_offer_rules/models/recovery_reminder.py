@@ -290,7 +290,8 @@ class RecoveryReminder(models.Model):
         lang = self.customer_id.lang or self.env.lang
         context = dict(self.env.context, lang=lang, recovery_url=url, recovery_stop_url=stop_url,
                        recovery_logo=domain + '/web/image/website/%s/logo' % self.website_id.id if self.website_id.logo else False,
-                       recovery_expiry=tools.format_datetime(self.env, self.expires_at, tz='UTC', lang_code=lang) + ' UTC',
+                       recovery_expiry=tools.format_datetime(self.env, self.expires_at, tz='UTC', lang_code=lang,
+                                                             dt_format='yyyy-MM-dd HH:mm:ss') + ' UTC',
                        recovery_amount=tools.format_amount(self.env, self.offer_id.approved_discount, self.sale_order_id.currency_id, lang_code=lang) if self.offer_id else '')
         from .recovery_mail import mail_internal
         mail_id = mail_internal(template.with_context(context)).send_mail(self.id, force_send=False, email_values={
