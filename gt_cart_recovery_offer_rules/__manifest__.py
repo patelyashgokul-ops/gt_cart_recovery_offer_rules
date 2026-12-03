@@ -22,10 +22,16 @@
         "data/recovery_cron.xml",
         "data/recovery_mail_templates.xml",
         "views/recovery_reminder_views.xml",
+        "views/recovery_dashboard_views.xml",
         "views/recovery_menus.xml",
     ],
     "installable": True,
     "assets": {
+        "web.assets_backend": [
+            "gt_cart_recovery_offer_rules/static/src/js/recovery_dashboard.js",
+            "gt_cart_recovery_offer_rules/static/src/xml/recovery_dashboard.xml",
+            "gt_cart_recovery_offer_rules/static/src/css/recovery_dashboard.css",
+        ],
         "web.assets_frontend": ["gt_cart_recovery_offer_rules/static/src/js/recovery_payment.js"],
     },
 }
