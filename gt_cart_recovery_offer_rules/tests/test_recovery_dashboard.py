@@ -313,3 +313,26 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertEqual(reservation.state, 'pending')
         self.assertEqual(offer.state, 'active')
         self.assertEqual(self.data()['counts']['recovered'], 0)
+
+    def test_rule_company_currency_filters_match_drilldown(self):
+        _, first = self.issued()
+        second_rule = self.make_rule(active=True, sequence=0, name='Second reporting rule', maximum_discount_percent=15)
+        _, second = self.issued()
+        self.assertEqual(second.rule_id, second_rule)
+        filters = {'website_id': self.website.id, 'company_id': self.company.id,
+                   'currency_id': self.company.currency_id.id, 'rule_id': self.rule.id}
+        dashboard = self.env['gt.cart.recovery.dashboard'].with_user(self.manager)
+        self.assertEqual(dashboard.get_data(filters)['counts']['offers'], 1)
+        action = dashboard.get_action('offers', filters)
+        self.assertEqual(self.env[OFFER].with_user(self.manager).search(action['domain']), first)
+        self.assertEqual(self.data(rule_id=second_rule.id)['counts']['offers'], 1)
+        other_rule = self.make_rule(website=self.make_website(self.company), active=True)
+        with self.assertRaises(ValidationError):
+            self.data(rule_id=other_rule.id)
+
+    def test_exclusive_end_midnight_is_not_previous_day(self):
+        self.manager.tz = 'UTC'
+        with freeze_time('2026-10-02 00:00:00'):
+            self.issued()
+        self.assertEqual(self.data(period='custom', date_start='2026-10-01', date_end='2026-10-01')['counts']['offers'], 0)
+        self.assertEqual(self.data(period='custom', date_start='2026-10-02', date_end='2026-10-02')['counts']['offers'], 1)
