@@ -78,9 +78,13 @@ class RecoveryRule(models.Model):
 
     def write(self, vals):
         values = self._prepare_configuration(vals)
-        if {"company_id", "website_id"} & values.keys() and self.env[
-            "gt.cart.recovery.offer"
-        ].sudo().search_count([("rule_id", "in", self.ids)], limit=1):
+        moving = self.filtered(
+            lambda rule: any(name in values and values[name] != rule[name].id
+                             for name in ("company_id", "website_id"))
+        )
+        if moving and self.env["gt.cart.recovery.offer"].sudo().search_count(
+            [("rule_id", "in", moving.ids)], limit=1,
+        ):
             raise ValidationError(self.env._("A rule with offer history cannot change its website or company."))
         return super().write(values)
 
@@ -88,7 +92,7 @@ class RecoveryRule(models.Model):
         defaults = {"active": False, **(default or {})}
         copied_values = super().copy_data(default=defaults)
         for rule, values in zip(self, copied_values):
-            if not rule.fixed_cap_defined and "maximum_discount_amount" not in defaults:
+            if values is not None and not rule.fixed_cap_defined and "maximum_discount_amount" not in defaults:
                 values.pop("maximum_discount_amount", None)
         return copied_values
 

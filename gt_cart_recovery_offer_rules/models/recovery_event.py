@@ -1,5 +1,5 @@
 from odoo import api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 
 from .recovery_offer import OFFER_STATES
 from .recovery_rule import MANAGER
@@ -43,6 +43,14 @@ class RecoveryEvent(models.Model):
     @api.ondelete(at_uninstall=False)
     def _unlink_protected_events(self):
         raise AccessError(self.env._("Recovery events cannot be deleted."))
+
+    @api.constrains("company_id", "website_id", "offer_id", "sale_order_id")
+    def _check_event_context(self):
+        for event in self:
+            offer = event.offer_id
+            if (event.company_id != offer.company_id or event.website_id != offer.website_id
+                    or event.sale_order_id != offer.original_order_id):
+                raise ValidationError(self.env._("The recovery event must match its offer context."))
 
     @api.model
     def _append_evaluation_event(self, offer, event_type):
