@@ -91,6 +91,7 @@ class RecoveryService(models.AbstractModel):
         self.env['gt.cart.recovery.margin.engine']._check_actor(order)
         order.flush_recordset()
         self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE', [order.id])
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_lock_version = COALESCE(gt_recovery_lock_version, 0) + 1 WHERE id = %s', [order.id])
         order.invalidate_recordset()
         existing = self.env['gt.cart.recovery.offer'].search([
             ('original_order_id', '=', order.id), ('state', '=', 'active')], limit=1)

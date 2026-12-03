@@ -266,7 +266,7 @@ class RecoveryMarginEngine(models.AbstractModel):
                 return self._result("offer_context_changed", self.env._("The original offer no longer matches the cart context."))
             rules &= prior_offer.rule_id
         for candidate in rules:
-            if amounts["revenue"] < _number(candidate.minimum_cart_amount) * amounts["cost_multiplier"]:
+            if amounts["revenue"] < _number(candidate.minimum_cart_amount) * amounts["limit_multiplier"]:
                 continue
             if candidate.excluded_category_ids and order.env["product.category"].search_count([
                 ("id", "in", amounts["categories"].ids),

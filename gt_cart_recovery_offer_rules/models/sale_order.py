@@ -11,6 +11,7 @@ class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
     gt_recovery_activity_at = fields.Datetime(readonly=True, copy=False, index=True)
+    gt_recovery_lock_version = fields.Integer(readonly=True, copy=False, groups='gt_cart_recovery_offer_rules.group_recovery_manager')
     gt_recovery_episode = fields.Char(readonly=True, copy=False)
 
     def _recovery_touch_customer_activity(self):
@@ -47,12 +48,12 @@ class SaleOrder(models.Model):
 
     @api.model_create_multi
     def create(self, values_list):
-        if any({'gt_recovery_activity_at', 'gt_recovery_episode'} & values.keys() for values in values_list):
+        if any({'gt_recovery_activity_at', 'gt_recovery_episode', 'gt_recovery_lock_version'} & values.keys() for values in values_list):
             raise AccessError('Customer activity is maintained by verified website interactions.')
         return super().create(values_list)
 
     def write(self, values):
-        if {'gt_recovery_activity_at', 'gt_recovery_episode'} & values.keys():
+        if {'gt_recovery_activity_at', 'gt_recovery_episode', 'gt_recovery_lock_version'} & values.keys():
             raise AccessError('Customer activity is maintained by verified website interactions.')
         result = super().write(values)
         if {'partner_id', 'partner_shipping_id', 'partner_invoice_id', 'pricelist_id', 'fiscal_position_id'} & values.keys():

@@ -37,7 +37,7 @@ class TestRecoveryWorkflow(RecoveryCase):
         result = self.env['gt.cart.recovery.service']._generate(cart)
         offer = self.env[OFFER].browse(result['offer_id'])
         snapshot = offer.estimated_cost
-        cart.order_line.product_uom_qty = 2
+        cart.order_line.write({'product_uom_qty': 2, 'price_unit': 200})
         self.assertEqual(offer._revalidate()['reason_code'], 'CART_CHANGED')
         self.assertEqual(offer.state, 'cancelled')
         self.assertEqual(offer.estimated_cost, snapshot)
