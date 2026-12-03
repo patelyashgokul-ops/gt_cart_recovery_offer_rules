@@ -263,6 +263,8 @@ class RedemptionOffer(models.Model):
         order = self.original_order_id
         # Serialize program creation per website. Lock always follows order -> offer.
         self.env.cr.execute('SELECT id FROM website WHERE id = %s FOR UPDATE', [self.website_id.id])
+        # Force stale repeatable-read waiters to restart before program lookup.
+        self.env.cr.execute('UPDATE website SET write_date = write_date WHERE id = %s', [self.website_id.id])
         programs = self.env['loyalty.program'].sudo().with_context(active_test=False)
         program = programs.search([('gt_recovery_managed', '=', True), ('website_id', '=', self.website_id.id),
                                    ('company_id', '=', self.company_id.id), ('currency_id', '=', self.currency_id.id)], limit=1)
