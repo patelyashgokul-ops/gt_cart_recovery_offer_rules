@@ -1,0 +1,7 @@
+<odoo>
+    <template id="recovery_payment_form" inherit_id="payment.form" name="Recovery payment preparation">
+        <xpath expr="//form[@id='o_payment_form']" position="attributes">
+            <attribute name="t-att-data-gt-recovery-payment">'1' if gt_recovery_payment else None</attribute>
+        </xpath>
+    </template>
+</odoo>
