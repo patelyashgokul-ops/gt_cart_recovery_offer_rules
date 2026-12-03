@@ -214,6 +214,7 @@ class RecoveryAutomation(models.AbstractModel):
             table.gt_recovery_activity_at, table._join('website_id').gt_recovery_activated_at))
         orders = self.env['sale.order'].sudo().search(candidate_domain,
             order='gt_recovery_next_scan asc nulls first, id', limit=limit)
+        processed = 0
         for order in orders:
             try:
                 with self.env.cr.savepoint():
@@ -227,9 +228,11 @@ class RecoveryAutomation(models.AbstractModel):
                     failure = self.env['gt.cart.recovery.service']._result('TECHNICAL_PROCESSING_FAILURE')
                     self.env['gt.cart.recovery.event']._append_cart_result(order, failure)
                     super(AutomationOrder, order).write({'gt_recovery_next_scan': fields.Datetime.add(now, minutes=15)})
+            processed += 1
             if not self._progress(1):
                 break
-        return len(orders)
+        _logger.info('Recovery detection processed %d candidates', processed)
+        return processed
 
     def _scan_cart(self, order, now):
         order._recovery_lock_cart()
@@ -256,6 +259,7 @@ class RecoveryAutomation(models.AbstractModel):
         now = fields.Datetime.now()
         reminders = self.env['gt.cart.recovery.reminder'].sudo().search([
             ('company_id', 'in', self.env.companies.ids), ('work_at', '<=', now)], order='work_at,id', limit=limit)
+        processed = 0
         for reminder in reminders:
             with self.env.cr.savepoint():
                 reminder = reminder.with_company(reminder.company_id)
@@ -267,8 +271,7 @@ class RecoveryAutomation(models.AbstractModel):
                     if reminder.state in ('pending', 'queued', 'failed'):
                         reminder._suppress('EXPIRED')
                     reminder._purge_expired_payload()
-                    continue
-                if reminder.state == 'pending':
+                elif reminder.state == 'pending':
                     reminder._queue()
                 elif reminder.state == 'failed':
                     reminder._retry()
@@ -288,16 +291,18 @@ class RecoveryAutomation(models.AbstractModel):
                 elif reminder.state == 'delivery_uncertain' and reminder.mail_id.state in ('sent', 'exception'):
                     reminder.mail_id._recovery_finalize()
                 reminder._sync_offer_status()
-                if reminder.state == 'sent' and reminder.reminder_type == 'first':
+                if now < reminder.expires_at and reminder.state == 'sent' and reminder.reminder_type == 'first':
                     self.env['gt.cart.recovery.reminder']._schedule(reminder.sale_order_id, first=reminder)
                     reminder._update({'work_at': False})
                 elif reminder.state in ('suppressed', 'cancelled', 'delivery_uncertain') or (reminder.state == 'sent' and reminder.reminder_type == 'second'):
                     reminder._update({'work_at': reminder.expires_at if reminder.mail_id else False})
                 elif reminder.state == 'failed' and not reminder.next_retry_at:
                     reminder._update({'work_at': reminder.expires_at if reminder.mail_id else False})
+            processed += 1
             if not self._progress(1):
                 break
-        return len(reminders)
+        _logger.info('Recovery reminders processed %d records', processed)
+        return processed
 
     @api.model
     def _cron_expire(self, limit=100):
@@ -308,6 +313,7 @@ class RecoveryAutomation(models.AbstractModel):
         offers = self.env['gt.cart.recovery.offer'].sudo().search([
             ('company_id', 'in', self.env.companies.ids), ('state', '=', 'active'),
             ('automation_check_at', '<=', now)], order='automation_check_at,id', limit=limit)
+        processed = 0
         for offer in offers:
             with self.env.cr.savepoint():
                 offer = offer.with_company(offer.company_id)
@@ -328,6 +334,8 @@ class RecoveryAutomation(models.AbstractModel):
                     offer._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
                 elif offer.expires_at <= now:
                     offer._transition('expired', 'ABSOLUTE_EXPIRY_REACHED')
+            processed += 1
             if not self._progress(1):
                 break
-        return len(offers)
+        _logger.info('Recovery expiry reconciled %d offers', processed)
+        return processed
