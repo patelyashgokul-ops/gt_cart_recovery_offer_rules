@@ -17,6 +17,7 @@
         "views/recovery_event_views.xml",
         "views/website_views.xml",
         "views/recovery_evaluate_views.xml",
+        "views/recovery_templates.xml",
         "views/recovery_menus.xml",
     ],
     "installable": True,
