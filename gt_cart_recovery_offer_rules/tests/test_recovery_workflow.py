@@ -189,3 +189,40 @@ class TestRecoveryWorkflow(RecoveryCase):
         self.assertEqual(cart._recovery_fingerprint(), fingerprint)
         cart.order_line.price_unit = 201
         self.assertNotEqual(cart._recovery_fingerprint(), fingerprint)
+    def test_verified_activity_creates_new_episode(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from freezegun import freeze_time
+        from ..models import sale_order as recovery_sale_order
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        first = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        first._transition('cancelled', 'Manager cancellation for test')
+        fake_request = SimpleNamespace(session={'sale_order_id': cart.id}, website=cart.website_id)
+        with patch.object(recovery_sale_order, 'request', fake_request):
+            cart._recovery_touch_customer_activity()
+        episode = cart.gt_recovery_episode
+        self.assertTrue(episode)
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'CART_NOT_ABANDONED')
+        with freeze_time(cart.gt_recovery_activity_at + timedelta(hours=3)):
+            second = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        self.assertNotEqual(second.id, first.id)
+        self.assertEqual(second.episode_key, episode)
+        self.assertEqual(first.state, 'cancelled')
+        self.assertEqual(cart.gt_recovery_episode, episode)
+
+    def test_batch_recoverable_failure_isolated(self):
+        from unittest.mock import patch
+        first, second = self.cart(), self.cart()
+        service = self.env['gt.cart.recovery.service']
+        original = type(service)._generate
+        def generate(instance, order):
+            if order.id == first.id:
+                raise ValidationError('Injected recoverable processing failure')
+            return original(instance, order)
+        with patch.object(type(service), '_generate', generate):
+            result = service._process_batch(after_id=first.id - 1, limit=2, generate=True)
+        self.assertEqual(result['failures'], 1)
+        self.assertEqual(result['offers_generated'], 1)
+        self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', first.id)]), 0)
+        self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', second.id), ('state', '=', 'active')]), 1)
