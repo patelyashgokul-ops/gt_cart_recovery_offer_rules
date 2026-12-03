@@ -205,11 +205,14 @@ class RecoveryAutomation(models.AbstractModel):
         if not 1 <= limit <= 100:
             raise ValueError('Batch limit must be 1..100')
         now = fields.Datetime.now()
-        orders = self.env['sale.order'].sudo().search([
+        candidate_domain = Domain([
             ('company_id', 'in', self.env.companies.ids), ('state', '=', 'draft'),
             ('website_id.gt_cart_recovery_enabled', '=', True),
             ('website_id.gt_recovery_automation_enabled', '=', True),
-            '|', ('gt_recovery_next_scan', '=', False), ('gt_recovery_next_scan', '<=', now)],
+            '|', ('gt_recovery_next_scan', '=', False), ('gt_recovery_next_scan', '<=', now)])
+        candidate_domain &= Domain.custom(to_sql=lambda table: SQL('%s >= %s',
+            table.gt_recovery_activity_at, table._join('website_id').gt_recovery_activated_at))
+        orders = self.env['sale.order'].sudo().search(candidate_domain,
             order='gt_recovery_next_scan asc nulls first, id', limit=limit)
         for order in orders:
             try:
