@@ -235,6 +235,7 @@ class RecoveryReminder(models.Model):
             mail_internal(mail).unlink()
         self._update({'state': 'cancelled' if cancelled else 'suppressed', 'suppression_reason': reason,
                       'cancelled_at': fields.Datetime.now(), 'next_retry_at': False})
+        self._sync_offer_status()
         self._event(reason)
 
     def _purge_expired_payload(self):
