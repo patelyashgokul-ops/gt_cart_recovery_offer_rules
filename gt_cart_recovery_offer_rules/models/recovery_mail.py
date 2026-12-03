@@ -38,6 +38,14 @@ def dispatch_recovery_mail(registry, mail_id, company_id):
         if mail:
             super(RecoveryMail, mail).send(auto_commit=False, raise_exception=False)
         cr.commit()
+    # Native mail evidence is durable first. Reconcile in a fresh snapshot so a
+    # purchase committed during SMTP cannot invalidate audit foreign-key inserts.
+    with registry.cursor() as cr:
+        env = api.Environment(cr, SUPERUSER_ID, context)
+        mail = env['mail.mail'].browse(mail_id).exists()
+        if mail:
+            mail._recovery_finalize()
+        cr.commit()
 
 
 class RecoveryMail(models.Model):
@@ -114,12 +122,28 @@ class RecoveryMail(models.Model):
         return super()._send(*args, **kwargs)
 
     def _postprocess_sent_message(self, success_pids, success_emails, failure_reason=False, failure_type=None):
-        for mail in self:
-            reminder = mail.gt_recovery_reminder_id
-            if reminder:
-                reminder._outcome(mail, failure_type)
-        # Preserve business result before native auto-delete removes the payload.
-        return super()._postprocess_sent_message(success_pids, success_emails, failure_reason, failure_type)
+        recovery = self.filtered('gt_recovery_reminder_id')
+        for mail in recovery:
+            if failure_type and mail.state != 'sent':
+                mail_internal(mail).write({'failure_type': failure_type})
+        # Defer recovery auto-delete until business evidence is persisted in a
+        # fresh transaction. Ordinary outgoing mail retains native processing.
+        ordinary = self - recovery
+        return super(RecoveryMail, ordinary)._postprocess_sent_message(success_pids, success_emails, failure_reason, failure_type) if ordinary else True
+
+    def _recovery_finalize(self):
+        self.ensure_one()
+        reminder = self.gt_recovery_reminder_id
+        if not reminder:
+            return
+        reminder._lock()
+        self.invalidate_recordset()
+        if self.state not in ('sent', 'exception'):
+            return
+        reminder._outcome(self, self.failure_type or None)
+        # Native retention policy now runs AFTER the durable business update in
+        # this same transaction. A rollback preserves both mail and claim.
+        super(RecoveryMail, mail_internal(self))._postprocess_sent_message([], [], failure_type=self.failure_type or None)
 
 
 class RecoveryTemplate(models.Model):

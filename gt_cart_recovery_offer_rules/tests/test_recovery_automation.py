@@ -47,7 +47,7 @@ class TestRecoveryAutomation(RecoveryCase):
         offer = self.env[OFFER].browse(result.get('offer_id'))
         return self.env[REMINDER]._schedule(cart, result=result, offer=offer)
 
-    def deliver(self, reminder, fail_connection=False, transport_error=None):
+    def deliver(self, reminder, fail_connection=False, transport_error=None, finalize=True):
         mail = mail_internal(reminder.mail_id)
         self.assertTrue(mail._recovery_claim())
         transport = MagicMock()
@@ -55,6 +55,8 @@ class TestRecoveryAutomation(RecoveryCase):
              patch.object(type(self.env['ir.mail_server']), '_connect__', side_effect=ConnectionRefusedError() if fail_connection else None, return_value=transport), \
              patch.object(type(self.env['ir.mail_server']), 'send_email', side_effect=transport_error, return_value='<isolated@example.test>'):
             super(RecoveryMail, mail.with_context(**{HANDOFF_KEY: MAIL_CAPABILITY})).send()
+        if finalize and mail.exists():
+            mail._recovery_finalize()
         return mail
 
     def test_detection_generation_and_idempotence(self):
@@ -148,6 +150,19 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertFalse(mail.exists())
         self.assertFalse(reminder.mail_id)
         self.assertTrue(reminder.event_ids.filtered(lambda e: e.reason_code == 'FIRST_SENT'))
+
+    def test_persisted_native_outcome_reconciled_after_interruption(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail = self.deliver(reminder, finalize=False)
+        self.assertEqual(mail.state, 'sent')
+        self.assertTrue(mail.exists())
+        self.assertEqual(reminder.state, 'delivery_uncertain')
+        self.assertFalse(reminder.sent_at)
+        self.env[AUTOMATION]._cron_reminders()
+        self.assertEqual(reminder.state, 'sent')
+        self.assertFalse(mail.exists())
+        self.assertEqual(reminder.attempt_count, 1)
 
     def test_second_timing_original_incentive_and_links(self):
         first = self.reminder()

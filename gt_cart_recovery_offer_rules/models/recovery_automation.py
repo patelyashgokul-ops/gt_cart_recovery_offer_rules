@@ -258,6 +258,8 @@ class RecoveryAutomation(models.AbstractModel):
                 reminder = reminder.with_company(reminder.company_id)
                 reminder._lock()
                 reminder._update({'work_at': fields.Datetime.add(now, minutes=5)})
+                if reminder.state in ('queued', 'delivery_uncertain') and reminder.mail_id.state in ('sent', 'exception'):
+                    reminder.mail_id._recovery_finalize()
                 if reminder.expires_at <= now:
                     if reminder.state in ('pending', 'queued', 'failed'):
                         reminder._suppress('EXPIRED')
@@ -274,10 +276,14 @@ class RecoveryAutomation(models.AbstractModel):
                         reminder._event('MISSING_MAIL')
                     elif mail.state == 'cancel':
                         reminder._suppress('MAIL_CANCELLED')
+                    elif mail.state in ('sent', 'exception'):
+                        mail._recovery_finalize()
                     else:
                         reason = reminder._eligibility()
                         if reason and reason != 'DEFER_PAYMENT':
                             reminder._suppress(reason)
+                elif reminder.state == 'delivery_uncertain' and reminder.mail_id.state in ('sent', 'exception'):
+                    reminder.mail_id._recovery_finalize()
                 reminder._sync_offer_status()
                 if reminder.state == 'sent' and reminder.reminder_type == 'first':
                     self.env['gt.cart.recovery.reminder']._schedule(reminder.sale_order_id, first=reminder)
