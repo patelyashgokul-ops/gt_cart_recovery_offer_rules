@@ -9,16 +9,16 @@
             <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
                     <tr><td style="padding:28px;">
-                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <img t-if="ctx.get('recovery_logo')" t-att-src="ctx.get('recovery_logo')" alt="Store logo" style="display:block;max-width:180px;max-height:56px;margin-bottom:20px;"/><h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
                         <p>Hello <t t-out="object.customer_id.name"/>,</p>
                         <p>You still have items waiting in your shopping cart.</p>
                         <t t-if="object.communication_mode == 'discount'">
-                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p t-if="object.reminder_type == 'second'">Your exclusive cart recovery offer is still available.</p><p t-else="">Complete your purchase and enjoy your exclusive recovery offer:</p>
                             <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
                             <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
                             <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
                         </t>
-                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase.</p></t>
                         <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
                         <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
                         <hr style="border:0;border-top:1px solid #e4e7eb;"/>
@@ -38,16 +38,16 @@
             <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
                     <tr><td style="padding:28px;">
-                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <img t-if="ctx.get('recovery_logo')" t-att-src="ctx.get('recovery_logo')" alt="Store logo" style="display:block;max-width:180px;max-height:56px;margin-bottom:20px;"/><h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
                         <p>Hello <t t-out="object.customer_id.name"/>,</p>
                         <p>You still have items waiting in your shopping cart.</p>
                         <t t-if="object.communication_mode == 'discount'">
-                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p t-if="object.reminder_type == 'second'">Your exclusive cart recovery offer is still available.</p><p t-else="">Complete your purchase and enjoy your exclusive recovery offer:</p>
                             <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
                             <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
                             <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
                         </t>
-                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase.</p></t>
                         <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
                         <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
                         <hr style="border:0;border-top:1px solid #e4e7eb;"/>
@@ -67,16 +67,16 @@
             <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
                     <tr><td style="padding:28px;">
-                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <img t-if="ctx.get('recovery_logo')" t-att-src="ctx.get('recovery_logo')" alt="Store logo" style="display:block;max-width:180px;max-height:56px;margin-bottom:20px;"/><h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
                         <p>Hello <t t-out="object.customer_id.name"/>,</p>
                         <p>You still have items waiting in your shopping cart.</p>
                         <t t-if="object.communication_mode == 'discount'">
-                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p t-if="object.reminder_type == 'second'">Your exclusive cart recovery offer is still available.</p><p t-else="">Complete your purchase and enjoy your exclusive recovery offer:</p>
                             <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
                             <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
                             <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
                         </t>
-                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase.</p></t>
                         <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
                         <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
                         <hr style="border:0;border-top:1px solid #e4e7eb;"/>

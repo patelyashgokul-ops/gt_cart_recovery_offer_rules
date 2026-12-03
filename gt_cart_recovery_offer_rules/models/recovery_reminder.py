@@ -71,7 +71,12 @@ class RecoveryReminder(models.Model):
     def _update(self, vals):
         if 'state' in vals and self and self.state != vals['state']:
             vals = dict(vals, previous_delivery_state=self.state)
-        return super(RecoveryReminder, self.sudo()).write(vals)
+        result = super(RecoveryReminder, self.sudo()).write(vals)
+        if 'state' in vals and self.offer_id:
+            prefix = self.reminder_type + '_reminder'
+            self.offer_id._internal_update({prefix + '_status': self.state if self.state in ('queued', 'sent', 'failed') else False,
+                                           prefix + '_at': self.sent_at if self.state == 'sent' else False})
+        return result
 
     def _actor(self):
         if not (self.env.su or self.env.user.has_group(MANAGER)):
@@ -272,6 +277,7 @@ class RecoveryReminder(models.Model):
         # Primitive rendering values live in memory only. No chatter posting.
         lang = self.customer_id.lang or self.env.lang
         context = dict(self.env.context, lang=lang, recovery_url=url, recovery_stop_url=stop_url,
+                       recovery_logo=domain + '/web/image/website/%s/logo' % self.website_id.id if self.website_id.logo else False,
                        recovery_expiry=tools.format_datetime(self.env, self.expires_at, tz='UTC', lang_code=lang) + ' UTC',
                        recovery_amount=tools.format_amount(self.env, self.offer_id.approved_discount, self.sale_order_id.currency_id, lang_code=lang) if self.offer_id else '')
         from .recovery_mail import mail_internal
