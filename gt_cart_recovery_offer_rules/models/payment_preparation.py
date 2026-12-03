@@ -1,5 +1,6 @@
 """Commit-separated provider preparation; native provider code, no copied gateway API."""
 import json
+import logging
 import secrets
 
 from odoo import api, fields, models
@@ -10,6 +11,7 @@ from .redemption import internal, MESSAGE
 
 PREPARATION = '_gt_provider_preparation'
 SUPPORTED_PROVIDERS = {'paypal', 'custom', 'demo', 'none'}
+_logger = logging.getLogger(__name__)
 
 
 class DeferredProviderWrites:
@@ -68,7 +70,8 @@ def stream_preparation(registry, user_id, context, reservation_id, worker_key):
             retrying(lambda: env['gt.cart.recovery.reservation'].sudo().browse(reservation_id)
                      ._finish_preparation(worker_key, buffer), env)
         yield json.dumps(values, default=str).encode()
-    except Exception:
+    except Exception as exc:
+        _logger.warning('Recovery payment preparation failed (%s).', type(exc).__name__)
         # Neither provider responses nor exception strings belong in customer
         # output/audit. An uncertain attempt is held for reconciliation.
         with registry.cursor() as cr:
