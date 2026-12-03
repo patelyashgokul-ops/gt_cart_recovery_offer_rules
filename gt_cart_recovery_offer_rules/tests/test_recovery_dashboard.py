@@ -345,3 +345,15 @@ class TestRecoveryDashboard(RecoveryCase):
         for records, paths in [(reminder, ['cart_access_digest']), (offer, ['reminder_ids/cart_access_digest'])]:
             with self.assertRaises(AccessError):
                 records.with_user(exporter).export_data(paths)
+
+    def test_upgrade_import_does_not_reopen_acknowledged_native_case(self):
+        _, offer = self.issued()
+        offer._audit_redemption('checkout_rejected', 'CHECKOUT_REJECTED')
+        desk = self.env['gt.cart.recovery.exception']
+        case = desk.search([('offer_id', '=', offer.id)])
+        case.with_user(self.manager).write({'resolution_note': 'Reviewed the recorded condition.'})
+        case.with_user(self.manager).action_resolve()
+        self.env.flush_all()
+        desk.init()
+        self.assertEqual(desk.search([('offer_id', '=', offer.id)]), case)
+        self.assertEqual(case.state, 'resolved')

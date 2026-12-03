@@ -84,6 +84,10 @@ class RecoveryException(models.Model):
                     e.company_id,e.website_id,e.sale_order_id,e.offer_id,e.reminder_id,
                     %s,%s,%s,%s,'warning', MIN(e.event_datetime),MAX(e.event_datetime),COUNT(*),'open'
                 FROM gt_cart_recovery_event e WHERE e.reason_code=%s AND e.sale_order_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM gt_cart_recovery_exception existing
+                    WHERE existing.sale_order_id=e.sale_order_id AND existing.reason_code=e.reason_code
+                      AND existing.offer_id IS NOT DISTINCT FROM e.offer_id
+                      AND existing.reminder_id IS NOT DISTINCT FROM e.reminder_id)
                 GROUP BY e.company_id,e.website_id,e.sale_order_id,e.offer_id,e.reminder_id
                 ON CONFLICT DO NOTHING''', [code, code, category, message,
                     'Historical actionable evidence: review linked records and record a reason. Later success alone does not certify resolution.', code])
