@@ -126,6 +126,10 @@ class RecoveryReminder(models.Model):
         existing = self.search([('sale_order_id', '=', order.id), ('abandonment_episode_key', '=', episode), ('reminder_type', '=', kind)], limit=1)
         if existing:
             return existing
+        if offer and offer.episode_key != episode:
+            # A returning shopper may retain an active offer. Its two email
+            # credentials/communication sequence must not restart for a new episode.
+            return self.browse()
         if first:
             first._lock()
             if (first.reminder_type != 'first' or first.sale_order_id != order
