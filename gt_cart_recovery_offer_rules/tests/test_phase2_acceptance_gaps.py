@@ -50,7 +50,9 @@ class TestRecoveryAcceptanceGaps(RecoveryCase):
 
     def test_ineligible_product_category_no_fallback(self):
         cart = self.cart()
-        self.rule.excluded_category_ids = self.product.categ_id
+        category = self.env['product.category'].create({'name': 'Excluded service fixture'})
+        self.product.categ_id = category
+        self.rule.excluded_category_ids = category
         self.make_rule(active=True, sequence=100, minimum_margin_percent=0)
         result = self.env['gt.cart.recovery.service']._generate(cart)
         self.assertEqual(result['reason_code'], 'EXCLUDED_PRODUCT_CATEGORY')
@@ -63,3 +65,13 @@ class TestRecoveryAcceptanceGaps(RecoveryCase):
         self.assertEqual(result['reason_code'], 'MISSING_PRODUCT_COST')
         self.assertFalse(self.env[OFFER].search([('original_order_id', '=', cart.id)]))
 
+
+    def test_customer_return_does_not_cancel_unchanged_offer(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        offer = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s',
+                            [fields.Datetime.now(), cart.id])
+        cart.invalidate_recordset()
+        self.assertTrue(offer._revalidate()['eligible'])
+        self.assertEqual(offer.state, 'active')

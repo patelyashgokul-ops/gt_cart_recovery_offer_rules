@@ -83,7 +83,10 @@ class RecoveryService(models.AbstractModel):
             return self._result('CURRENCY_CONVERSION_FAILED')
         revenue = sum(order.order_line.filtered(lambda l: l.product_id and not l.display_type and not l.is_delivery and not l.is_downpayment).mapped('price_subtotal'))
         matching = rules.filtered(lambda r: _number(revenue) >= _number(r.minimum_cart_amount) * multiplier)
-        applicable = matching.filtered(lambda r: activity and fields.Datetime.add(activity, hours=r.abandonment_delay_hours) <= fields.Datetime.now())
+        # Abandonment is an issuance condition. A shopper returning to an issued
+        # offer must not lose it solely because that interaction is recent.
+        applicable = matching if prior_offer else matching.filtered(
+            lambda r: activity and fields.Datetime.add(activity, hours=r.abandonment_delay_hours) <= fields.Datetime.now())
         if not applicable:
             return self._result('CART_NOT_ABANDONED' if matching else 'NO_MATCHING_RULE')
         selected = applicable[0]

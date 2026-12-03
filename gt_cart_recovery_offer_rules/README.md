@@ -21,3 +21,11 @@ An internal evaluation can record a protected draft or ineligible offer with app
 Phase 1 does not run recovery scans or mail automation. Later phases must coordinate ownership before managed websites start sending. Transfer only managed websites to the custom workflow using the native website-level reminder setting, or scope the native cron's website eligibility through a supported extension before its skip logic writes markers. Preserve unmanaged websites' standard configuration and behavior. Exclude previously handled carts using native reminder history and the custom workflow's own idempotency checks. The native marker can indicate either a queued message or a skipped cart. Custom reminder status must track queueing and delivery independently.
 
 Local source evidence and test instructions are in `.test/`.
+
+## Phase 2 internal evaluation
+
+Recovery Managers with standard Sales access can open **Website > Cart Recovery > Evaluate Website Cart**. Preview shows the selected rule and financial limits without creating an offer. Generate rechecks the cart under a transaction lock and creates or returns an approved backend offer. Offers are internal records; website redemption and automatic reminders are not implemented.
+
+Phase 2 service evaluation uses current UTC-date verified exchange rates and retains the conversion context. The standalone Phase 1 margin-engine interface retains its quotation-date default for backward compatibility. Existing offers preserve stricter original limits during revalidation.
+
+Abandonment uses a dedicated activity timestamp. New carts start at creation; legacy carts without a reliable timestamp receive a conservative observation baseline on upgrade. Verified customer cart mutations and checkout interaction update activity. Internal recovery processing does not reset it. A new episode requires a subsequent verified customer interaction and another full abandonment period.
