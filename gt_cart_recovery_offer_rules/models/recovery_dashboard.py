@@ -77,7 +77,14 @@ class RecoveryDashboard(models.AbstractModel):
         if start > end or (end - start).days > 366:
             raise ValidationError('Select a valid date range of at most 367 days.')
         def utc(day):
-            return zone.localize(datetime.combine(day, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
+            midnight = datetime.combine(day, time.min)
+            try:
+                boundary = zone.localize(midnight, is_dst=None)
+            except pytz.AmbiguousTimeError:
+                boundary = min(zone.localize(midnight, is_dst=True), zone.localize(midnight, is_dst=False))
+            except pytz.NonExistentTimeError:
+                boundary = zone.normalize(zone.localize(midnight, is_dst=False))
+            return boundary.astimezone(pytz.UTC).replace(tzinfo=None)
         return base, selected, utc(start), utc(end + timedelta(days=1)), zone.zone
 
     def _domains(self, filters):
@@ -92,7 +99,7 @@ class RecoveryDashboard(models.AbstractModel):
         active = scope() + [('state', '=', 'active'), ('expires_at', '>', fields.Datetime.to_string(fields.Datetime.now())),
             ('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']),
             ('token_revoked_at', '=', False), ('original_order_state', '=', 'draft'),
-            ('website_id.gt_cart_recovery_enabled', '=', True), ('rule_id.active', '=', True)]
+            ('website_recovery_enabled', '=', True), ('rule_id.active', '=', True)]
         events = scope() + dates('event_datetime')
         reminder = scope()
         exceptions = [(('sale_order_id.currency_id' if k == 'currency_id' else 'offer_id.rule_id' if k == 'rule_id' else k), op, v) for k, op, v in base]
@@ -112,6 +119,7 @@ class RecoveryDashboard(models.AbstractModel):
             'payment_exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved'), ('category', '=', 'payment')]),
             'margin_exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved'), ('category', '=', 'financial')]),
             'retry_exhausted': (REMINDER, reminder + [('state', '=', 'failed'), ('retry_exhausted', '=', True)]),
+            'financial': (OFFER, scope() + redeemed + dates('redeemed_at') + [('financial_complete', '=', True)]),
         }, (selected, start, end, zone)
 
     @api.model
@@ -209,6 +217,8 @@ class RecoveryDashboard(models.AbstractModel):
                 website_domain.append(('company_id', '=', selected['company_id'].id))
             if selected.get('website_id'):
                 website_domain.append(('id', '=', selected['website_id'].id))
+            elif selected.get('rule_id'):
+                website_domain.append(('id', '=', selected['rule_id'].website_id.id))
             website_health = self.env['website'].search_read(website_domain,
                 ['name', 'gt_cart_recovery_enabled', 'gt_recovery_automation_enabled', 'gt_recovery_email_enabled',
                  'send_abandoned_cart_followup', 'gt_recovery_last_processed_at'], limit=200)

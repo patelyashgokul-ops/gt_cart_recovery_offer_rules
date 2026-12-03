@@ -70,12 +70,22 @@ class TestRecoveryDashboard(RecoveryCase):
         with freeze_time('2026-10-01 10:00:00'):
             order, offer = self.issued()
             self.assertTrue(offer._apply_redemption())
+        with freeze_time('2026-10-02 10:00:00'):
             order.with_user(self.manager).action_confirm()
         data = self.data(period='custom', date_start='2026-10-01', date_end='2026-10-01')
         self.assertEqual(data['counts']['offers'], 1)
-        self.assertEqual(data['counts']['recovered'], 1)
-        self.assertEqual(self.data(period='custom', date_start='2026-10-02', date_end='2026-10-02')['counts']['recovered'], 0)
+        self.assertEqual(data['counts']['recovered'], 0)
+        activity = self.data(period='custom', date_start='2026-10-02', date_end='2026-10-02')
+        self.assertEqual(activity['counts']['recovered'], 1)
+        self.assertEqual(activity['counts']['offers'], 0)
+        self.assertIsNone(activity['counts']['conversion'])
         self.assertEqual(data['counts']['conversion'], 100)
+
+    def test_timezone_dst_day_has_correct_utc_length(self):
+        self.manager.tz = 'America/New_York'
+        data = self.data(period='custom', date_start='2026-11-01', date_end='2026-11-01')
+        self.assertEqual(data['basis']['start_utc'], '2026-11-01 04:00:00')
+        self.assertEqual(data['basis']['end_utc_exclusive'], '2026-11-02 05:00:00')
 
     def test_timezone_boundaries_and_invalid_ranges(self):
         self.manager.tz = 'Asia/Kolkata'

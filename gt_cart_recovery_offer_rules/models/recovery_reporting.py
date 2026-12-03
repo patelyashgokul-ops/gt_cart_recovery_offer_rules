@@ -13,6 +13,8 @@ class ReportingOffer(models.Model):
     issued_rule_name = fields.Char(readonly=True)
     original_order_state = fields.Selection(related='original_order_id.state', store=True, readonly=True)
     recovered_order_state = fields.Selection(related='recovered_order_id.state', store=True, readonly=True)
+    website_recovery_enabled = fields.Boolean(related='website_id.gt_cart_recovery_enabled', store=True, readonly=True,
+        groups='gt_cart_recovery_offer_rules.group_recovery_user')
     reminder_ids = fields.One2many('gt.cart.recovery.reminder', 'offer_id', readonly=True)
     exception_ids = fields.One2many('gt.cart.recovery.exception', 'offer_id', readonly=True, groups=MANAGER)
     financial_complete = fields.Boolean(compute='_compute_recovery_financials', store=True, groups=MANAGER)
