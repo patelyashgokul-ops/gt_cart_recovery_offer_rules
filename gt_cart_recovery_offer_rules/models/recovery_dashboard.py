@@ -209,7 +209,8 @@ class RecoveryDashboard(models.AbstractModel):
                     return '%s [#%s]' % (groups[0].display_name, groups[0].id)
                 return '%s [rule #%s]' % (groups[1] or 'Historical rule name not recorded', groups[0].id)
             rows = {}
-            for *groups, issued_count in self.env[OFFER]._read_group(domains['offers'][1], grouping, ['__count'], limit=200):
+            issue_groups = self.env[OFFER]._read_group(domains['offers'][1], grouping, ['__count'], limit=200)
+            for *groups, issued_count in issue_groups:
                 rows[label(groups)] = {'name': label(groups), 'issued': issued_count, 'redeemed': 0, 'financial': []}
             for *groups, redeemed_count in self.env[OFFER]._read_group(domains['cohort_redeemed'][1], grouping, ['__count'], limit=200):
                 if label(groups) in rows:
@@ -218,11 +219,12 @@ class RecoveryDashboard(models.AbstractModel):
                 for *groups, currency, revenue, profit, discount in self.env[OFFER]._read_group(
                         domains['recovered'][1] + [('financial_complete', '=', True)], grouping + ['currency_id'],
                         ['recovered_revenue:sum', 'recovered_profit:sum', 'recovered_discount:sum'], limit=200):
-                    row = rows.setdefault(label(groups), {'name': label(groups), 'issued': 0, 'redeemed': 0, 'financial': []})
+                    unavailable = 'N/A' if len(issue_groups) == 200 else 0
+                    row = rows.setdefault(label(groups), {'name': label(groups), 'issued': unavailable, 'redeemed': unavailable, 'financial': []})
                     row['financial'].append({'currency': currency.name, 'revenue': revenue,
                         'profit': profit, 'discount': discount, 'weighted_margin': profit / revenue * 100 if revenue else None})
             for row in rows.values():
-                row['conversion'] = row['redeemed'] / row['issued'] * 100 if row['issued'] else None
+                row['conversion'] = row['redeemed'] / row['issued'] * 100 if isinstance(row['issued'], int) and row['issued'] else None
             comparisons[dimension] = list(rows.values())
         reminder_performance = [{'mode': mode, 'type': kind, 'state': state, 'count': n}
             for mode, kind, state, n in self.env[REMINDER]._read_group(

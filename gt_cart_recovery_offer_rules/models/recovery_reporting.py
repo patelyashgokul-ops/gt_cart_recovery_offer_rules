@@ -59,9 +59,9 @@ class ReportingOffer(models.Model):
             offer.margin_reduction = max(0, capped - offer.approved_discount) if complete else 0
 
     def _transition(self, target, reason):
+        result = super()._transition(target, reason)
         if target == 'active':
             self._internal_update({'issued_rule_name': self.rule_id.name})
-        result = super()._transition(target, reason)
         self.env['gt.cart.recovery.exception']._record(self.original_order_id, reason, offer=self)
         return result
 
