@@ -1,8 +1,12 @@
+import logging
+
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .redemption import trusted, internal, MESSAGE
 from .recovery_rule import MANAGER
+
+_logger = logging.getLogger(__name__)
 
 
 class RedemptionOrder(models.Model):
@@ -175,6 +179,9 @@ class RedemptionLine(models.Model):
                 raise ValidationError('Payment is being processed. This order cannot be changed.')
             managed = self & order._recovery_managed_lines()
             if managed and (deleting or values and set(values) - {'name', 'sequence'}):
+                _logger.warning('Recovery reward mutation rejected: fields=%s delete=%s',
+                                sorted(key for key in (values or {}) if key in self._fields), deleting,
+                                stack_info=True)
                 raise ValidationError('The recovery reward cannot be edited. Review your recovery offer.')
 
     @api.model_create_multi
