@@ -8,8 +8,8 @@ Install on Odoo 20 Community with `website_sale_loyalty` and its standard Commun
 
 ## Safe setup checklist
 
-1. Select the intended website and verify its company.
-2. Create its recovery rule under Cart Recovery > Configuration.
+1. Select the intended website and verify its company. Enable recovery evaluation while leaving automation and automatic customer emails disabled.
+2. Create and activate its recovery rule under Cart Recovery > Configuration for safe manual testing.
 3. Set minimum gross product margin and percentage/fixed discount ceilings. Margin is `(revenue - cost) / revenue`, rather than markup on cost.
 4. Set abandonment delay and offer validity. Expiry is enforced before cron runs.
 5. Optionally enable the second reminder and its delay after successful first outgoing processing.
@@ -51,7 +51,9 @@ Open **Website → Cart Recovery → Configuration → Recovery Rules** to creat
 
 ## Estimated margin
 
-The engine evaluates the untaxed line subtotal after standard line pricing and any supported line discount. It reads variant cost in the order company, converts the sale unit, multiplies by quantity and converts the estimated cost and rule thresholds into order currency. It uses historical rates as of the order quotation's UTC date and retains the rate context on the offer. Discount ceilings are rounded down to the actual currency increment before the engine checks margin again.
+The engine evaluates the untaxed line subtotal after standard line pricing and any supported line discount. It reads variant cost in the order company, converts the sale unit, multiplies by quantity and converts estimated cost and rule thresholds into order currency. The production issuance/revalidation service uses verified rates as of the current UTC date and retains that context; the standalone evaluation interface preserves its quotation-date default for compatibility. Reports use the frozen order-currency snapshots without applying another exchange rate. Discount ceilings are rounded down to the actual currency increment before the engine checks margin again.
+
+For eligible untaxed revenue R, estimated product cost C and minimum margin fraction m, the safe discount ceiling is `max(0, R - C / (1 - m))`. Approval also respects the requested amount, percentage ceiling and enabled fixed cap. With R = 200, C = 150 and m = 0.20, the safe ceiling is 12.50 even when the requested 15% discount is 30.
 
 Shipping, notes, sections and down payments do not contribute to the estimate. Existing coupons or rewards, unsupported line structures, excluded categories and descendants, and missing or nonpositive costs can block the entire cart. The product gross margin estimate excludes shipping expenses, payment fees, returns, advertising, operating expenses, actual inventory valuation and accounting COGS.
 
