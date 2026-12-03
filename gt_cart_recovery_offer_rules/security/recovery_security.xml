@@ -13,19 +13,4 @@
         <field name="privilege_id" ref="privilege_cart_recovery"/>
         <field name="implied_ids" eval="[(4, ref('group_recovery_user'))]"/>
     </record>
-    <record id="recovery_rule_company_rule" model="ir.rule">
-        <field name="name">Cart recovery rule: active companies</field>
-        <field name="model_id" ref="model_gt_cart_recovery_rule"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
-    </record>
-    <record id="recovery_offer_company_rule" model="ir.rule">
-        <field name="name">Cart recovery offer: active companies</field>
-        <field name="model_id" ref="model_gt_cart_recovery_offer"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
-    </record>
-    <record id="recovery_event_company_rule" model="ir.rule">
-        <field name="name">Cart recovery event: active companies</field>
-        <field name="model_id" ref="model_gt_cart_recovery_event"/>
-        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
-    </record>
 </odoo>

@@ -237,7 +237,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         }
 
     @api.model
-    def _evaluate_cart(self, order, *, rule=None, requested_discount=None, prior_offer=None):
+    def _evaluate_cart(self, order, *, requested_discount=None, prior_offer=None):
         """Evaluate the selected website rule. Requested discounts are untaxed order currency amounts."""
         order = order.with_env(self.env)
         order.ensure_one()
@@ -263,9 +263,6 @@ class RecoveryMarginEngine(models.AbstractModel):
                     or prior_offer.rule_currency_id != order.company_id.currency_id):
                 return self._result("offer_context_changed", self.env._("The original offer no longer matches the cart context."))
             rules &= prior_offer.rule_id
-        if rule:
-            rules &= rule.with_env(order.env)
-        excluded = False
         for candidate in rules:
             if amounts["revenue"] < _number(candidate.minimum_cart_amount) * amounts["cost_multiplier"]:
                 continue
@@ -273,8 +270,7 @@ class RecoveryMarginEngine(models.AbstractModel):
                 ("id", "in", amounts["categories"].ids),
                 ("id", "child_of", candidate.excluded_category_ids.ids),
             ], limit=1):
-                excluded = True
-                continue
+                return self._result("excluded_category", self.env._("The cart contains a product category excluded by its recovery rule."))
             minimum = candidate.minimum_margin_percent
             percentage = candidate.maximum_discount_percent
             fixed = (_number(candidate.maximum_discount_amount) * amounts["limit_multiplier"]
@@ -299,4 +295,4 @@ class RecoveryMarginEngine(models.AbstractModel):
                 "maximum_discount_percent": percentage, "fixed_cap_enabled": fixed is not None,
                 "cart_fingerprint": amounts["cart_fingerprint"], "rate_context": amounts["rate_context"],
             }
-        return self._result("excluded_category" if excluded else "no_matching_rule", self.env._("No enabled website rule matches the cart amount and product categories."))
+        return self._result("no_matching_rule", self.env._("No enabled website rule matches this cart."))

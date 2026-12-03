@@ -1,0 +1,8 @@
+id,name,model_id,group_id/id,operation,domain
+access_recovery_rule_user,Recovery Rule User,gt.cart.recovery.rule,gt_cart_recovery_offer_rules.group_recovery_user,r,
+access_recovery_rule_manager,Recovery Rule Manager,gt.cart.recovery.rule,gt_cart_recovery_offer_rules.group_recovery_manager,cru,
+access_recovery_offer_user,Recovery Offer User,gt.cart.recovery.offer,gt_cart_recovery_offer_rules.group_recovery_user,r,
+access_recovery_event_user,Recovery Event User,gt.cart.recovery.event,gt_cart_recovery_offer_rules.group_recovery_user,r,
+recovery_rule_company_rule,Recovery Rule Active Companies,gt.cart.recovery.rule,,crud,"[('company_id', 'in', company_ids)]"
+recovery_offer_company_rule,Recovery Offer Active Companies,gt.cart.recovery.offer,,crud,"[('company_id', 'in', company_ids)]"
+recovery_event_company_rule,Recovery Event Active Companies,gt.cart.recovery.event,,crud,"[('company_id', 'in', company_ids)]"

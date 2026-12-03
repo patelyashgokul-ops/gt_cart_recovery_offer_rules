@@ -50,7 +50,7 @@ class TestRecoverySecurity(RecoveryCase):
         for operation in (
             lambda: reader_offer.read(["estimated_cost"]),
             lambda: reader_offer.export_data(["estimated_cost"]),
-            lambda: reader_offer.with_user(self.reader)._read_group([], [], ["estimated_cost:sum"]),
+            lambda: reader_offer.read_group([], [], ["estimated_cost:sum"]),
             lambda: reader_offer.search([("estimated_cost", ">", 0)]),
             lambda: self.rule.with_user(self.reader).write({"minimum_margin_percent": 0}),
         ):

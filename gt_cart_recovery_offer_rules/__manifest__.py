@@ -11,7 +11,7 @@
     "depends": ["website_sale_loyalty"],
     "data": [
         "security/recovery_security.xml",
-        "security/ir.model.access.csv",
+        "security/ir.access.csv",
         "views/recovery_rule_views.xml",
         "views/recovery_offer_views.xml",
         "views/recovery_event_views.xml",
