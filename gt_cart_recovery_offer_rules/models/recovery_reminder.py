@@ -136,6 +136,7 @@ class RecoveryReminder(models.Model):
             first._lock()
             if (first.reminder_type != 'first' or first.sale_order_id != order
                     or first.abandonment_episode_key != episode or first.state != 'sent'
+                    or order.state != 'draft' or (first.offer_id and first.offer_id.state != 'active')
                     or not first.sent_at or not first.rule_snapshot.get('second_reminder_enabled')):
                 return self.browse()
             rule, snapshot = first.rule_id, first.rule_snapshot
@@ -187,7 +188,7 @@ class RecoveryReminder(models.Model):
             return 'ACTIVATION_CUTOFF'
         if not self.rule_id.active:
             return 'RULE_DISABLED'
-        if order.state != 'draft':
+        if order.state not in ('draft', 'sent'):
             return 'PURCHASE_OR_CART_CLOSED'
         if now >= self.expires_at:
             return 'EXPIRED'

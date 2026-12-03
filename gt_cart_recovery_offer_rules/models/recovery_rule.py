@@ -82,10 +82,10 @@ class RecoveryRule(models.Model):
             lambda rule: any(name in values and values[name] != rule[name].id
                              for name in ("company_id", "website_id"))
         )
-        if moving and self.env["gt.cart.recovery.offer"].sudo().search_count(
+        if moving and (self.env["gt.cart.recovery.offer"].sudo().search_count(
             [("rule_id", "in", moving.ids)], limit=1,
-        ):
-            raise ValidationError(self.env._("A rule with offer history cannot change its website or company."))
+        ) or self.env['gt.cart.recovery.reminder'].sudo().search_count([('rule_id', 'in', moving.ids)], limit=1)):
+            raise ValidationError(self.env._("A rule with recovery history cannot change its website or company."))
         return super().write(values)
 
     def copy_data(self, default=None):

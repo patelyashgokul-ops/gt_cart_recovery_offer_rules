@@ -150,6 +150,15 @@ class AutomationOrder(models.Model):
     def write(self, vals):
         if {'gt_recovery_next_scan', 'gt_recovery_native_owned_episode'} & vals.keys():
             raise AccessError('Scan progress is maintained internally.')
+        if {'website_id', 'company_id'} & vals.keys():
+            self.check_access('write')
+            for order in self.sorted('id'):
+                if not any(name in vals and vals[name] != order[name].id for name in ('website_id', 'company_id')):
+                    continue
+                order._recovery_lock_cart()
+                if (self.env['gt.cart.recovery.offer'].sudo().search_count([('original_order_id', '=', order.id)], limit=1)
+                        or self.env['gt.cart.recovery.reminder'].sudo().search_count([('sale_order_id', '=', order.id)], limit=1)):
+                    raise ValidationError('A cart with recovery history cannot change website or company. Create a separate cart instead.')
         return super().write(vals)
 
     def action_confirm(self):

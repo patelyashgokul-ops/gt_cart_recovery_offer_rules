@@ -240,6 +240,12 @@ class TestRecoveryAutomation(RecoveryCase):
         with patch.object(type(other), '_send_order_confirmation_mail'):
             first.sale_order_id.action_confirm()
         self.assertEqual(second.state, 'suppressed')
+        another = self.reminder()
+        another._queue()
+        self.deliver(another)
+        with patch.object(type(other), '_send_order_confirmation_mail'):
+            another.sale_order_id.action_confirm()
+        self.assertFalse(self.env[REMINDER]._schedule(another.sale_order_id, first=another))
 
     def test_send_time_expiry_suppression(self):
         reminder = self.reminder()
@@ -314,6 +320,11 @@ class TestRecoveryAutomation(RecoveryCase):
         self.deliver(reminder)
         second = self.env[REMINDER]._schedule(order, first=reminder)
         self.assertEqual(second.communication_mode, 'no_discount')
+        other_site = self.make_website(self.company)
+        with self.assertRaises(ValidationError):
+            self.rule.website_id = other_site
+        with self.assertRaises(ValidationError):
+            order.website_id = other_site
 
     def test_no_discount_rejects_critical_validation(self):
         self.rule.write({'maximum_discount_percent': 0, 'no_discount_reminder_enabled': True})
@@ -508,12 +519,14 @@ class TestRecoveryAutomation(RecoveryCase):
         offer = reminder.offer_id
         self.assertTrue(offer._apply_redemption())
         tx = self.transaction(reminder.sale_order_id)
+        reminder.sale_order_id.write({'state': 'sent'})
         reminder._queue()
         self.assertEqual(reminder.state, 'pending')
         self.assertFalse(reminder.mail_id)
         self.assertEqual(reminder._eligibility(), 'DEFER_PAYMENT')
         self.set_transaction_state(tx, 'error')
         tx._recovery_sync()
+        reminder.sale_order_id.write({'state': 'draft'})
         with freeze_time(reminder.scheduled_at):
             reminder._queue()
         self.assertEqual(reminder.state, 'queued')
