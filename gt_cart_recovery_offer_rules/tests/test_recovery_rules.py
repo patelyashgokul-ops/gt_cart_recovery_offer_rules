@@ -1,4 +1,5 @@
 from odoo.exceptions import UserError, ValidationError
+from odoo.tests import Form
 
 from .common import ADDON, RecoveryCase
 
@@ -46,6 +47,18 @@ class TestRecoveryRules(RecoveryCase):
         other = self.make_company()
         with self.assertRaises(UserError), self.env.cr.savepoint():
             self.make_rule(self.website, company_id=other.id)
+
+    def test_manager_can_configure_rule_in_form(self):
+        rules = self.rule.browse().with_user(self.manager)
+        with Form(rules, view=f"{ADDON}.recovery_rule_form") as form:
+            form.name = "Rule configured in form"
+            form.website_id = self.website
+            form.maximum_discount_amount_enabled = True
+            form.maximum_discount_amount = 0
+        rule = form.record
+        self.assertTrue(rule.maximum_discount_amount_enabled)
+        self.assertEqual(rule.maximum_discount_amount, 0)
+        self.assertFalse(rule.active)
 
     def test_rule_priority_threshold_then_no_stacking(self):
         self.rule.write({"sequence": 10, "maximum_discount_percent": 9})

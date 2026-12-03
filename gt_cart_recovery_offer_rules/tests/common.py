@@ -45,7 +45,7 @@ class RecoveryCase(TransactionCase):
 
     @classmethod
     def make_website(cls, company, *, enabled=True):
-        return cls.env["website"].create({
+        return cls.env["website"].with_company(company).create({
             "name": f"Test Website {company.name}", "company_id": company.id,
             "gt_cart_recovery_enabled": enabled,
         })

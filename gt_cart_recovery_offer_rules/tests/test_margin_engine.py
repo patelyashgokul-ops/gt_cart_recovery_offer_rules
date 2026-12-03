@@ -50,6 +50,19 @@ class TestMarginEngine(RecoveryCase):
         self.assertEqual(self.engine._calculate(100, "70.004", 20, 99, 60, .01)["approved_discount"], 12.49)
         self.assertEqual(self.engine._calculate(100, 30, 20, 50, 60, .05, fixed_discount_cap="4.99")["approved_discount"], 4.95)
 
+    def test_cart_rounding_increments_from_order_currency(self):
+        self.product.standard_price = 150.001
+        self.rule.maximum_discount_percent = 20
+        for code, increment, places, expected in (
+            ("XCR", 1, 0, 12), ("XCS", .001, 3, 12.498), ("XCT", .05, 2, 12.45),
+        ):
+            with self.subTest(increment=increment):
+                currency = self.make_currency(code=code, rounding=increment, rate=1)
+                self.assertEqual(currency.decimal_places, places)
+                order = self.make_cart(self.line(price=200), currency=currency)
+                self.assert_approved(self.engine._evaluate_cart(order), amount=expected, minimum=20)
+                self.assertEqual(self.create_offer(order).approved_discount, expected)
+
     def test_positive_discount_invariant(self):
         for increment in ("1", ".01", ".001", ".05"):
             for revenue in ("19.99", "100", "201.25"):
@@ -123,6 +136,7 @@ class TestMarginEngine(RecoveryCase):
         parent = self.env["product.category"].create({"name": "Excluded Parent"})
         child = self.env["product.category"].create({"name": "Excluded Child", "parent_id": parent.id})
         self.rule.excluded_category_ids = parent
+        self.make_rule(active=True, sequence=100)
         for category in (parent, child):
             excluded = self.make_product(cost=12, categ_id=category.id)
             order = self.make_cart(self.line(), self.line(excluded))

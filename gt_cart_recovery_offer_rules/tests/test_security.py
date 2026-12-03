@@ -1,4 +1,7 @@
-from psycopg2.errors import UniqueViolation
+from datetime import datetime
+
+from freezegun import freeze_time
+from psycopg2.errors import CheckViolation, UniqueViolation
 
 from odoo.exceptions import AccessError
 from odoo.tools import SQL
@@ -7,11 +10,14 @@ from .common import ADDON, ENGINE, EVENT, OFFER, RULE, RecoveryCase
 
 
 class TestRecoverySecurity(RecoveryCase):
+    @freeze_time("2025-02-06 12:00:00")
     def test_manager_evaluation_and_audit_actor(self):
         order = self.make_cart(self.line())
         offer = self.env[OFFER].with_user(self.manager)._create_from_cart_evaluation(order)
         self.assertEqual(offer.state, "draft")
         self.assertEqual(offer.approved_discount, 10)
+        self.assertEqual(offer.created_at, datetime(2025, 2, 6, 12))
+        self.assertEqual(offer.expires_at, datetime(2025, 2, 8, 12))
         self.assertFalse(offer.first_reminder_status)
         self.assertEqual(set(offer.event_ids.mapped("event_type")), {"evaluation", "offer_created"})
         self.assertEqual(offer.event_ids.user_id, self.manager)
@@ -80,6 +86,8 @@ class TestRecoverySecurity(RecoveryCase):
         # of the Phase 1 ORM, which offers no activation or redemption operation.
         self.env.flush_all()
         self.env.cr.execute(SQL("UPDATE gt_cart_recovery_offer SET state = 'active' WHERE id = %s", first.id))
+        with self.assertRaises(CheckViolation), self.env.cr.savepoint():
+            self.env.cr.execute(SQL("UPDATE gt_cart_recovery_offer SET approved_discount = 999 WHERE id = %s", first.id))
         with self.assertRaises(UniqueViolation), self.env.cr.savepoint():
             self.env.cr.execute(SQL("UPDATE gt_cart_recovery_offer SET state = 'active' WHERE id = %s", second.id))
         self.env.cr.execute(SQL("UPDATE gt_cart_recovery_offer SET state = 'redeemed' WHERE id = %s", first.id))
