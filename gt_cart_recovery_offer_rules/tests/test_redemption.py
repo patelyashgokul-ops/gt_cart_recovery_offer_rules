@@ -178,6 +178,7 @@ class TestRedemption(RecoveryCase):
         self.assertTrue(offer._apply_redemption())
         self.assertEqual(order.amount_untaxed, 207.5)
         self.assertEqual(offer.actual_discount, 12.5)
+        self.assertTrue(order.order_line.filtered('is_delivery') <= order._get_no_effect_on_threshold_lines())
 
     def test_mixed_and_included_tax_exact_or_rejected_atomically(self):
         for included in (False, True):
