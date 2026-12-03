@@ -88,7 +88,15 @@ class TestRecoveryRules(RecoveryCase):
                     self.assertIn(f"<{kind}", rendered)
                     if model == "offer" and kind == "form":
                         self.assertEqual("estimated_cost" in rendered, user == self.manager)
+        website_admin = self.make_user(
+            "recovery-website-admin", f"{ADDON}.group_recovery_manager,base.group_system",
+        )
+        settings = self.env["res.config.settings"].with_user(website_admin)
         settings_view = self.env.ref("website.res_config_settings_view_form")
-        self.assertIn("gt_cart_recovery_enabled", self.env["res.config.settings"].get_view(
-            settings_view.id, "form",
-        )["arch"])
+        rendered = settings.get_view(settings_view.id, "form")["arch"]
+        self.assertTrue("gt_cart_recovery_enabled" in rendered, "Website settings must show the recovery toggle.")
+        wizard = settings.create({"website_id": self.website.id})
+        self.assertTrue(wizard.gt_cart_recovery_enabled)
+        self.assertEqual(wizard.action_gt_recovery_rules()["domain"], [("website_id", "=", self.website.id)])
+        wizard.gt_cart_recovery_enabled = False
+        self.assertFalse(self.website.gt_cart_recovery_enabled)

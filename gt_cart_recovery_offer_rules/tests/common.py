@@ -1,4 +1,5 @@
 from datetime import datetime
+from unittest.mock import patch
 
 from odoo import Command
 from odoo.tests import TransactionCase, new_test_user
@@ -17,6 +18,14 @@ class RecoveryCase(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        for model, method in (
+            ("ir.mail_server", "send_email"),
+            ("payment.transaction", "_send_payment_request"),
+        ):
+            cls.enterClassContext(patch.object(
+                type(cls.env[model]), method,
+                side_effect=AssertionError(f"Recovery tests must not call {model}.{method}"),
+            ))
         cls.company = cls.env.company
         cls.website = cls.make_website(cls.company)
         cls.customer = cls.env["res.partner"].create({"name": "Recovery Test Customer"})
@@ -55,7 +64,7 @@ class RecoveryCase(TransactionCase):
         companies = companies or company
         return new_test_user(
             cls.env, login=login, groups=groups, company_id=company.id,
-            company_ids=[Command.set(companies.ids)],
+            company_ids=[Command.set(companies.ids)], context={"no_reset_password": True},
         )
 
     @classmethod

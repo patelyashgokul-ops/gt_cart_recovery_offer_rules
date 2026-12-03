@@ -131,9 +131,15 @@ class TestMarginEngine(RecoveryCase):
     def test_existing_reward_and_order_discount(self):
         program = self.env["loyalty.program"].create({
             "name": "Existing Promotion", "program_type": "promotion",
+            "reward_ids": [Command.create({
+                "reward_type": "product", "reward_product_id": self.product.id, "reward_product_qty": 1,
+            })],
         })
-        order = self.make_cart(self.line(), self.line(price=0, reward_id=program.reward_ids[:1].id))
+        order = self.make_cart(self.line(), self.line(price=0, reward_id=program.reward_ids.id))
         self.assertTrue(order.order_line.filtered("is_reward_line"))
+        self.assert_rejected(self.engine._evaluate_cart(order), "existing_promotion")
+        coupon = self.env["loyalty.card"].create({"program_id": program.id})
+        order = self.make_cart(self.line(), applied_coupon_ids=[Command.link(coupon.id)])
         self.assert_rejected(self.engine._evaluate_cart(order), "existing_promotion")
         discount = self.make_product(cost=1)
         self.company.sale_discount_product_id = discount

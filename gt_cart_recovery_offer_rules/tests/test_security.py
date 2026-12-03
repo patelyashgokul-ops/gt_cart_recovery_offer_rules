@@ -3,7 +3,7 @@ from psycopg2.errors import UniqueViolation
 from odoo.exceptions import AccessError
 from odoo.tools import SQL
 
-from .common import ENGINE, EVENT, OFFER, RULE, RecoveryCase
+from .common import ADDON, ENGINE, EVENT, OFFER, RULE, RecoveryCase
 
 
 class TestRecoverySecurity(RecoveryCase):
@@ -44,12 +44,17 @@ class TestRecoverySecurity(RecoveryCase):
     def test_financial_fields_read_export_and_aggregate(self):
         offer = self.create_offer()
         reader_offer = offer.with_user(self.reader)
+        exporter = self.make_user(
+            "recovery-export-reader", f"{ADDON}.group_recovery_user,base.group_allow_export",
+        )
+        exportable_offer = offer.with_user(exporter)
+        self.assertEqual(exportable_offer.export_data(["reference"])["datas"], [[offer.reference]])
         self.assertEqual(reader_offer.read(["reference"])[0]["reference"], offer.reference)
         self.assertNotIn("estimated_cost", reader_offer.fields_get())
         self.assertNotIn("minimum_margin_percent", self.rule.with_user(self.reader).fields_get())
         for operation in (
             lambda: reader_offer.read(["estimated_cost"]),
-            lambda: reader_offer.export_data(["estimated_cost"]),
+            lambda: exportable_offer.export_data(["estimated_cost"]),
             lambda: reader_offer.read_group([], [], ["estimated_cost:sum"]),
             lambda: reader_offer.search([("estimated_cost", ">", 0)]),
             lambda: self.rule.with_user(self.reader).write({"minimum_margin_percent": 0}),
