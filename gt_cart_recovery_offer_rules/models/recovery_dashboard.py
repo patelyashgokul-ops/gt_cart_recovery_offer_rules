@@ -86,21 +86,21 @@ class RecoveryDashboard(models.AbstractModel):
         def scope(currency_path='currency_id'):
             return [(currency_path if k == 'currency_id' else k, op, v) for k, op, v in base]
         def dates(field):
-            return [(field, '>=', start), (field, '<', end)]
+            return [(field, '>=', fields.Datetime.to_string(start)), (field, '<', fields.Datetime.to_string(end))]
         issued = scope() + [('issued_at', '!=', False)] + dates('issued_at')
         redeemed = [('state', '=', 'redeemed'), ('redemption_status', '=', 'redeemed'), ('recovered_order_id', '!=', False)]
-        active = scope() + [('state', '=', 'active'), ('expires_at', '>', fields.Datetime.now()),
+        active = scope() + [('state', '=', 'active'), ('expires_at', '>', fields.Datetime.to_string(fields.Datetime.now())),
             ('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']),
-            ('token_revoked_at', '=', False), ('original_order_id.state', '=', 'draft'),
+            ('token_revoked_at', '=', False), ('original_order_state', '=', 'draft'),
             ('website_id.gt_cart_recovery_enabled', '=', True), ('rule_id.active', '=', True)]
-        events = scope('sale_order_id.currency_id') + dates('event_datetime')
-        reminder = scope('sale_order_id.currency_id')
+        events = scope() + dates('event_datetime')
+        reminder = scope()
         exceptions = [(('sale_order_id.currency_id' if k == 'currency_id' else 'offer_id.rule_id' if k == 'rule_id' else k), op, v) for k, op, v in base]
         return {
             'offers': (OFFER, issued), 'recovered': (OFFER, scope() + redeemed + dates('redeemed_at')),
             'cohort_redeemed': (OFFER, issued + redeemed), 'active': (OFFER, active),
             'in_flight': (OFFER, scope() + [('state', '=', 'active'), ('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])]),
-            'expiring': (OFFER, active + [('expires_at', '<=', fields.Datetime.add(fields.Datetime.now(), hours=24))]),
+            'expiring': (OFFER, active + [('expires_at', '<=', fields.Datetime.to_string(fields.Datetime.add(fields.Datetime.now(), hours=24)))]),
             'abandoned': ('gt.cart.recovery.event', events + [('abandonment_recorded', '=', True)]),
             'eligible': ('gt.cart.recovery.event', events + [('positive_episode', '=', True)]),
             'no_discount': ('gt.cart.recovery.event', events + [('no_discount_episode', '=', True)]),
@@ -142,7 +142,7 @@ class RecoveryDashboard(models.AbstractModel):
                     domains['recovered'][1] + [('financial_complete', '=', True)],
                     [f'redeemed_at:{granularity}', 'currency_id'], ['recovered_revenue:sum', 'recovered_order_id:count_distinct']):
                 trend.append({'period': str(date), 'currency': currency.name, 'revenue': revenue, 'orders': orders})
-            counts['subsequently_cancelled'] = self.env[OFFER].search_count(domains['recovered'][1] + [('recovered_order_id.state', '=', 'cancel')])
+            counts['subsequently_cancelled'] = self.env[OFFER].search_count(domains['recovered'][1] + [('recovered_order_state', '=', 'cancel')])
         # Independent paths from the same issue cohort, never a sequential email attribution claim.
         funnel = {'Issued': counts['offers'], 'Applied': self.env[OFFER].search_count(domains['offers'][1] + [('applied_at', '!=', False)]),
                   'Redeemed': count('cohort_redeemed')}
@@ -180,7 +180,7 @@ class RecoveryDashboard(models.AbstractModel):
                     'status': 'Failed' if cron.failure_count else 'Not Yet Run' if not cron.lastcall else
                               'Disabled' if not cron.active else 'Overdue' if cron.nextcall < fields.Datetime.now() - timedelta(minutes=30) else 'Recorded successful run',
                     'consecutive_failures': cron.failure_count})
-        recent = self.env[OFFER].search_read(domains['recovered'][1], ['reference', 'redeemed_at', 'recovered_order_id'], limit=5, order='redeemed_at desc,id desc')
+        recent = self.env[OFFER].search_read(domains['recovered'][1], ['reference', 'redeemed_at'], limit=5, order='redeemed_at desc,id desc')
         return {'counts': counts, 'financial': financial, 'trend': trend, 'funnel': funnel,
                 'statuses': statuses, 'health': health, 'website_health': website_health,
                 'recent': recent, 'options': options, 'manager': manager,

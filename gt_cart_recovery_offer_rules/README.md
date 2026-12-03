@@ -2,6 +2,45 @@
 
 Odoo 20 Community addon by Golok Technology. Version 20.0.1.0.0, USD 99, OPL-1. Support is available at patelyash.gokul@gmail.com.
 
+## Installation prerequisites
+
+Install on Odoo 20 Community with `website_sale_loyalty` and its standard Community dependencies. Add this directory's parent to `addons_path`, refresh Apps, and install Cart Recovery Offer Rules. Configure the website's company, product costs, currencies, sales units, outgoing mail and supported checkout/payment methods. Installation and demo loading do not enable customer communication.
+
+## Safe setup checklist
+
+1. Select the intended website and verify its company.
+2. Create its recovery rule under Cart Recovery > Configuration.
+3. Set minimum gross product margin and percentage/fixed discount ceilings. Margin is `(revenue - cost) / revenue`, rather than markup on cost.
+4. Set abandonment delay and offer validity. Expiry is enforced before cron runs.
+5. Optionally enable the second reminder and its delay after successful first outgoing processing.
+6. Review explicit communication permissions, opt-outs, native reminder ownership, sender identity and outgoing mail setup.
+7. Use Evaluate Website Cart on a synthetic cart. Review estimated cost and maximum safe discount. For revenue 200, cost 150 and minimum margin 20%, the safe discount is 12.50.
+8. An authorized manager explicitly enables recovery automation, then automatic emails, on the website only after this review. Use isolated SMTP and test payment providers during testing.
+
+## Dashboard and reporting
+
+Cart Recovery > Dashboard provides authorized activity, offer-cohort conversion and current operations. Choose a date range, company, website, rule or currency, then Refresh. Dates use the user's timezone; database boundaries use inclusive UTC start and exclusive UTC end. Last 30 Days includes today and the previous 29 local calendar days. Custom ranges are limited to 367 days.
+
+Conversion divides redeemed offers from the selected issue cohort by offers issued in that cohort; no issued offers displays N/A. Purchase activity uses the redemption date independently of issuance date. The cohort path chart shows independent application, email and purchase paths; purchases do not require a sent email. It does not demonstrate sales caused by an email.
+
+Recovered revenue, used discount and estimated gross product profit use finalized checkout/redemption snapshots. Financial totals remain separate by order currency; no current exchange conversion occurs. Gross margin is total estimated profit divided by total recovered product revenue. Margin-specific discount reduction compares the originally requested discount, after percentage/fixed caps, with issued approval. Fixed-cap reduction is shown separately. Neither is guaranteed incremental profit or realized savings.
+
+Missing finalized snapshots are excluded from financial sums and counted as incomplete. Historical issue dates use activation audit evidence. Abandonment episode statistics begin with Phase 5 instrumentation; older events lacking episode evidence are incomplete and are not reconstructed from mutable current carts. Rule names are preserved on newly issued offers. Earlier issued records may lack a rule-name snapshot.
+
+Recovery activity includes originally successful orders subsequently cancelled; cancellations are separately counted. Offers remain redeemed. Reports do not calculate net revenue after returns/refunds or accounting profit. Shipping, payment fees and operating costs are excluded.
+
+The Reporting menu uses native list, graph and pivot views and authorized Odoo exports. Recovery Performance requires one selected order currency, defaulting to the current company's currency. Currency is a hard domain in the opened report. Group by website or the preserved issued rule name to compare activity. Do not combine exported amounts with different currencies. Recovery Users receive operational information; Recovery Managers receive protected cost and profit fields. Standard Sales permissions are independently required to open original/recovered sale orders.
+
+## Exception review and troubleshooting
+
+The exception desk replaces the earlier broad ineligible-offer filter with deduplicated actionable cases. Managers can assign another authorized manager, mark a case Under Review, open linked records, revalidate the offer/cart, retry a known failed reminder through the existing eligibility checks, and resolve with a written review reason. Resolution acknowledges review and preserves history; it does not certify a technical fix, change payment completion, bypass minimum margin, reopen expiry or override consent. A recurring condition after resolution creates a new case.
+
+For missing costs, correct the company-specific product cost and revalidate. For changed carts, inspect the original cart and generate only through normal eligibility rules. For mail failures, correct sender/recipient configuration and use the existing safe retry action. An uncertain outgoing result is not blindly retried. For payment reconciliation, inspect standard payment evidence and the offer's reservation details; acknowledgement cannot force redemption. No automatic external refund is implemented.
+
+Automation status uses native scheduler completion/failure evidence. Not Yet Run means no recorded scheduled completion; manual processing is not a scheduled run. Website settings and its last processed cart timestamp are separate evidence. Scheduling enabled alone does not prove operational success. This is recorded execution evidence, not continuous monitoring.
+
+External email delivery and inbox acceptance are not guaranteed. Email handed to an external server cannot reliably be recalled. Unsupported checkout or reward configurations fail safely. Website, communication policy, sender and payment configuration remain the customer's responsibility. No legal compliance certification is implied. Contact patelyash.gokul@gmail.com with the safe offer reference, website, symptom and exception explanation; do not send personal recovery credentials or full credential-bearing email payloads.
+
 ## Configure
 
 Assign **Cart Recovery User** for recovery record access or **Cart Recovery Manager** for rule configuration and financial evaluation access. Recovery permissions apply to all websites in the user's active permitted companies. The website filter scopes an action and does not change record authorization. Website editors or administrators also need the standard Odoo write permissions to change website settings. Managing this addon does not grant Sales access to original orders.

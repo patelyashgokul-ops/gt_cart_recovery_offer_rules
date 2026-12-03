@@ -119,6 +119,7 @@ class RecoveryException(models.Model):
         # client supplied SQL/domain. Atomic upsert avoids duplicate open cases.
         category, message = REASONS[code]
         now = fields.Datetime.now()
+        self.flush_model()
         self.env.cr.execute('''INSERT INTO gt_cart_recovery_exception
             (reference, company_id, website_id, sale_order_id, offer_id, reminder_id,
              reason_code, category, explanation, recommended_resolution, severity,

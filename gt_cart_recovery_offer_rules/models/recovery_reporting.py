@@ -11,6 +11,8 @@ class ReportingOffer(models.Model):
 
     issued_at = fields.Datetime(compute='_compute_issue_evidence', store=True, index=True)
     issued_rule_name = fields.Char(readonly=True)
+    original_order_state = fields.Selection(related='original_order_id.state', store=True, readonly=True)
+    recovered_order_state = fields.Selection(related='recovered_order_id.state', store=True, readonly=True)
     reminder_ids = fields.One2many('gt.cart.recovery.reminder', 'offer_id', readonly=True)
     exception_ids = fields.One2many('gt.cart.recovery.exception', 'offer_id', readonly=True, groups=MANAGER)
     financial_complete = fields.Boolean(compute='_compute_recovery_financials', store=True, groups=MANAGER)
@@ -79,6 +81,13 @@ class ReportingEvent(models.Model):
     positive_episode = fields.Boolean(readonly=True)
     no_discount_episode = fields.Boolean(readonly=True)
     episode_instrumented = fields.Boolean(readonly=True)
+    currency_id = fields.Many2one(related='sale_order_id.currency_id', store=True, readonly=True)
+
+
+class ReportingReminder(models.Model):
+    _inherit = 'gt.cart.recovery.reminder'
+
+    currency_id = fields.Many2one(related='sale_order_id.currency_id', store=True, readonly=True)
 
 
 class ReportingOrder(models.Model):
