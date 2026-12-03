@@ -16,6 +16,32 @@ class RecoveryDashboard(models.AbstractModel):
     _name = 'gt.cart.recovery.dashboard'
     _description = 'Authorized Cart Recovery Dashboard'
 
+    def _options(self, key, search, selected):
+        models_by_key = {'company_id': 'res.company', 'website_id': 'website',
+                         'rule_id': 'gt.cart.recovery.rule', 'currency_id': 'res.currency'}
+        if key not in models_by_key or not isinstance(search, str) or len(search) > 100:
+            raise ValidationError('Unsupported filter search.')
+        domain = []
+        if key == 'company_id':
+            domain = [('id', 'in', self.env.companies.ids)]
+        elif key in ('website_id', 'rule_id'):
+            companies = selected['company_id'].ids if selected.get('company_id') else self.env.companies.ids
+            domain = [('company_id', 'in', companies)]
+            if key == 'rule_id' and selected.get('website_id'):
+                domain.append(('website_id', '=', selected['website_id'].id))
+        if search:
+            domain.append(('name', 'ilike', search))
+        records = self.env[models_by_key[key]].with_context(active_test=False).search_read(
+            domain, ['name'], limit=50, order='id desc')
+        if selected.get(key) and selected[key].id not in [r['id'] for r in records]:
+            records.append({'id': selected[key].id, 'name': selected[key].name})
+        return records
+
+    @api.model
+    def get_options(self, key, search='', filters=None):
+        _, selected, _, _, _ = self._filters(filters)
+        return self._options(key, search, selected)
+
     def _filters(self, filters):
         if not self.env.user.has_group(USER) or not self.env.user._is_internal():
             raise AccessError('The recovery dashboard requires an internal Recovery User.')
@@ -203,12 +229,7 @@ class RecoveryDashboard(models.AbstractModel):
                 domains['pending'][1][:-1]
                 + [('scheduled_at', '>=', fields.Datetime.to_string(start)), ('scheduled_at', '<', fields.Datetime.to_string(end))],
                 ['communication_mode', 'reminder_type', 'state'], ['__count'])]
-        options = {
-            'company_id': [{'id': c.id, 'name': c.name} for c in self.env.companies],
-            'website_id': self.env['website'].search_read([('company_id', 'in', self.env.companies.ids)], ['name'], limit=200),
-            'rule_id': self.env['gt.cart.recovery.rule'].with_context(active_test=False).search_read([], ['name'], limit=200),
-            'currency_id': self.env['res.currency'].search_read([], ['name'], limit=200),
-        }
+        options = {key: self._options(key, '', selected) for key in ('company_id', 'website_id', 'rule_id', 'currency_id')}
         health = []
         website_health = []
         if manager:

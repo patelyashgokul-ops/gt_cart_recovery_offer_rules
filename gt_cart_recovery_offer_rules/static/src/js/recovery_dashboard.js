@@ -3,6 +3,7 @@ import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
 import { formatMonetary } from "@web/views/fields/formatters";
+import { useDebounced } from "@web/core/utils/timing";
 
 export class RecoveryDashboard extends Component {
     static template = "gt_cart_recovery_offer_rules.Dashboard";
@@ -22,6 +23,13 @@ export class RecoveryDashboard extends Component {
             retry_exhausted: "Retry-exhausted reminders",
         };
         this.filterLabels = { company_id: "Company", website_id: "Website", rule_id: "Recovery rule", currency_id: "Currency" };
+        this.lookup = useDebounced(async (key, term) => {
+            try {
+                this.state.data.options[key] = await this.orm.call("gt.cart.recovery.dashboard", "get_options", [key, term, this.state.filters]);
+            } catch (error) {
+                this.state.error = error.data?.message || "Unable to search filter options.";
+            }
+        }, 300);
         onWillStart(() => this.refresh());
     }
 
