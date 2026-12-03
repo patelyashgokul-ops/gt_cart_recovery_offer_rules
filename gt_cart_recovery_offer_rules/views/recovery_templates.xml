@@ -1,13 +1,13 @@
 <odoo>
     <template id="recovery_landing" name="Personal cart recovery offer">
         <!-- web.layout supplies the standard HTML shell without website analytics. -->
-        <t t-call="web.layout">
-            <t t-set="title">Your cart is waiting for you</t>
-            <t t-set="head">
+        <t t-set="title">Your cart is waiting for you</t>
+        <t t-set="head">
                 <meta name="viewport" content="width=device-width, initial-scale=1"/>
                 <meta name="referrer" content="no-referrer"/>
                 <link rel="stylesheet" href="/gt_cart_recovery_offer_rules/static/src/css/recovery.css"/>
-            </t>
+        </t>
+        <t t-call="web.layout">
             <main class="gt-recovery">
                 <div class="gt-brand">YOUR PERSONAL STORE OFFER</div>
                 <h1>Your cart is waiting for you</h1>
