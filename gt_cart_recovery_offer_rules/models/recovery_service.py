@@ -16,6 +16,12 @@ class RecoveryService(models.AbstractModel):
                     ('deferred' if code in ('CART_NOT_ABANDONED', 'PAYMENT_IN_PROGRESS') else 'ineligible'),
                     approved_discount=0.0, **values)
 
+    def _payment_states(self, order):
+        self.env['gt.cart.recovery.margin.engine']._check_actor(order)
+        # Sale transaction_ids is invoice-group restricted in Odoo 20. Read only
+        # state values on this already-authorized order; never expose transaction records.
+        return set(order.sudo().transaction_ids.mapped('state'))
+
     def _evaluate(self, order, prior_offer=None):
         order.ensure_one()
         engine = self.env['gt.cart.recovery.margin.engine']
@@ -41,7 +47,7 @@ class RecoveryService(models.AbstractModel):
         # Only a boolean is exposed from the restricted blacklist model.
         if self.env['mail.blacklist'].sudo().search_count([('email', '=', email)], limit=1):
             return self._result('COMMUNICATION_OPT_OUT')
-        states = set(order.transaction_ids.mapped('state'))
+        states = self._payment_states(order)
         if states & {'authorized', 'done'}:
             return self._result('PAYMENT_ALREADY_COMPLETED')
         if states - {'draft', 'pending', 'cancel', 'error'}:

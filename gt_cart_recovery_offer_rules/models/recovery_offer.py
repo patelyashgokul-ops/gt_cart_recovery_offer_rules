@@ -194,7 +194,7 @@ class RecoveryOffer(models.Model):
         service = self.env['gt.cart.recovery.service']
         if self.state != 'active':
             return service._result('OFFER_NOT_ACTIVE')
-        if order.state == 'sale' or order.transaction_ids.filtered(lambda t: t.state == 'done'):
+        if order.state == 'sale' or 'done' in service._payment_states(order):
             self._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
             return service._result('PURCHASE_COMPLETED_WITHOUT_OFFER')
         if self.expires_at <= fields.Datetime.now():

@@ -146,3 +146,46 @@ class TestRecoveryWorkflow(RecoveryCase):
         self.assertEqual(result['scanned'], 1)
         self.assertEqual(result['next_id'], first.id)
         self.assertEqual(service._process_batch(after_id=result['next_id'], limit=1)['next_id'], second.id)
+    def test_payment_fail_closed_states(self):
+        from unittest.mock import patch
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        for states, code in [({'draft'}, 'PAYMENT_IN_PROGRESS'), ({'pending'}, 'PAYMENT_IN_PROGRESS'),
+                             ({'authorized'}, 'PAYMENT_ALREADY_COMPLETED'), ({'done'}, 'PAYMENT_ALREADY_COMPLETED'),
+                             ({'unrecognized'}, 'PAYMENT_STATUS_UNKNOWN')]:
+            with self.subTest(states=states), patch.object(type(service), '_payment_states', return_value=states):
+                self.assertEqual(service._evaluate(cart)['reason_code'], code)
+
+    def test_blacklist_anonymous_empty_and_states(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        blacklist = self.env['mail.blacklist'].create({'email': self.customer.email})
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'COMMUNICATION_OPT_OUT')
+        blacklist.active = False
+        partner = cart.partner_id
+        cart.partner_id = self.website.user_id.partner_id
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'CUSTOMER_MISSING')
+        cart.partner_id = partner
+        cart.order_line.unlink()
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'EMPTY_CART')
+        cart.action_cancel()
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'ORDER_CANCELLED')
+
+    def test_cross_company_wizard_and_generation(self):
+        other = self.make_company()
+        website = self.make_website(other)
+        cart = self.make_cart(self.line(), website=website)
+        service = self.env['gt.cart.recovery.service'].with_user(self.manager)
+        with self.assertRaises(AccessError):
+            service._generate(cart)
+        wizard = self.env['gt.cart.recovery.evaluate.wizard'].with_user(self.manager).create({'order_id': cart.id})
+        with self.assertRaises(AccessError):
+            wizard.action_evaluate()
+
+    def test_fingerprint_commercial_changes(self):
+        cart = self.cart()
+        fingerprint = cart._recovery_fingerprint()
+        cart.client_order_ref = 'Internal metadata'
+        self.assertEqual(cart._recovery_fingerprint(), fingerprint)
+        cart.order_line.price_unit = 201
+        self.assertNotEqual(cart._recovery_fingerprint(), fingerprint)
