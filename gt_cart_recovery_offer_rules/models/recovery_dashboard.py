@@ -204,7 +204,11 @@ class RecoveryDashboard(models.AbstractModel):
         cohort_active = domains['offers'][1] + [('state', '=', 'active')]
         reserved = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'in', ['pending', 'authorized', 'completed'])])
         overdue = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']), ('expires_at', '<=', fields.Datetime.now())])
-        statuses['active'] = statuses.get('active', 0) - reserved - overdue
+        remaining_active = statuses.get('active', 0) - reserved - overdue
+        statuses['active'] = self.env[OFFER].search_count(domains['offers'][1] + domains['active'][1])
+        unavailable = remaining_active - statuses['active']
+        if unavailable:
+            statuses['unavailable'] = unavailable
         statuses['expired'] = statuses.get('expired', 0) + overdue
         statuses['in_flight'] = reserved + reconciliation_count
         comparisons = {}

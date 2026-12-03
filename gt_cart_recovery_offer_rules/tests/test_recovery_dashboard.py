@@ -148,6 +148,11 @@ class TestRecoveryDashboard(RecoveryCase):
         with freeze_time(offer.expires_at + timedelta(seconds=1)):
             self.assertEqual(self.data()['counts']['active'], 0)
             self.assertEqual(offer.state, 'active')
+        self.website.gt_cart_recovery_enabled = False
+        data = self.data()
+        self.assertEqual(data['counts']['active'], 0)
+        self.assertEqual(data['statuses']['active'], 0)
+        self.assertEqual(data['statuses']['unavailable'], 1)
 
     def test_missing_snapshots_and_cancelled_recoveries(self):
         order, offer = self.issued()
