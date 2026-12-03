@@ -137,6 +137,13 @@ class AutomationOrder(models.Model):
             self._recovery_native_guard()
         return super()._notify_thread(message, **kwargs)
 
+    def _message_mail_after_hook(self, mails):
+        # Native multi-cart composers generate mail directly, then invoke this
+        # hook BEFORE force_send or their scheduler commit boundary.
+        if self.env.context.get('website_sale_send_recovery_email'):
+            self._recovery_native_guard()
+        return super()._message_mail_after_hook(mails)
+
     def write(self, vals):
         if {'gt_recovery_next_scan', 'gt_recovery_native_owned_episode'} & vals.keys():
             raise AccessError('Scan progress is maintained internally.')

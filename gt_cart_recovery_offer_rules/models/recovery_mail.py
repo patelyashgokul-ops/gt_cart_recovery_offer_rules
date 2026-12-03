@@ -159,3 +159,16 @@ class RecoveryTemplate(models.Model):
                 orders = self.env['sale.order'].browse(res_ids)
                 orders._recovery_native_guard()
         return super().send_mail_batch(res_ids, *args, **kwargs)
+
+
+class RecoveryComposer(models.TransientModel):
+    _inherit = 'mail.compose.message'
+
+    def _prepare_mail_values(self, res_ids):
+        if self.model == 'gt.cart.recovery.reminder':
+            raise AccessError('Recovery reminders use only authorized reminder delivery.')
+        if self.model == 'sale.order':
+            native = self.env.ref('website_sale.mail_template_sale_cart_recovery', raise_if_not_found=False)
+            if self.env.context.get('website_sale_send_recovery_email') or self.template_id == native:
+                self.env['sale.order'].browse(res_ids)._recovery_native_guard()
+        return super()._prepare_mail_values(res_ids)

@@ -335,6 +335,22 @@ class TestRecoveryAutomation(RecoveryCase):
         action = order.action_recovery_email_send()
         self.assertEqual(action['res_model'], 'mail.compose.message')
 
+    def test_already_open_native_mass_composer_and_internal_model_blocked(self):
+        order = self.cart()
+        native = self.env.ref('website_sale.mail_template_sale_cart_recovery')
+        wizard = self.env['mail.compose.message'].with_context(website_sale_send_recovery_email=True).create({
+            'composition_mode': 'mass_mail', 'model': 'sale.order', 'res_ids': repr(order.ids),
+            'template_id': native.id, 'force_send': False})
+        with self.assertRaises(ValidationError):
+            wizard._action_send_mail()
+        with self.assertRaises(ValidationError):
+            order.with_context(website_sale_send_recovery_email=True)._message_mail_after_hook(self.env['mail.mail'])
+        reminder = self.reminder(order)
+        internal = self.env['mail.compose.message'].create({
+            'composition_mode': 'mass_mail', 'model': REMINDER, 'res_ids': repr(reminder.ids)})
+        with self.assertRaises(AccessError):
+            internal._prepare_mail_values(reminder.ids)
+
     def test_disable_and_reenable_cancels_stale_mail(self):
         reminder = self.reminder()
         reminder._queue()
