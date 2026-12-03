@@ -26,10 +26,15 @@ class RecoveryRedemption(http.Controller):
             with request.env.cr.savepoint():
                 worker_key = reservation._claim_preparation()
         except ValidationError:
-            if reservation._cancel_uninitiated():
+            released = reservation._cancel_uninitiated()
+            if released:
                 offer._invalidate_applied('CHECKOUT_REJECTED')
-            return request.make_json_response({'state': 'error', 'state_message':
-                'This recovery payment is unavailable. Please review your cart before trying again.'}, status=409)
+                request.session['error_promo_code'] = 'This recovery offer is no longer available. Please review your updated cart.'
+            values = {'state': 'error', 'state_message':
+                'This recovery payment is unavailable. Please review your cart before trying again.'}
+            if released:
+                values['redirect'] = '/shop/cart'
+            return request.make_json_response(values, status=409)
         # Native HTTP commits/closes the claim transaction before iterating this
         # streamed response. The iterator owns fresh read-only/network and
         # persistence cursor boundaries. Native provider utilities require the
@@ -171,5 +176,6 @@ class RecoveryPaymentPortal(PaymentPortal):
                 if not offer._protected_reservation():
                     offer._invalidate_applied('CHECKOUT_REJECTED')
                 offer._audit_redemption('checkout_rejected', 'CHECKOUT_REJECTED', once=True)
+                request.session['error_promo_code'] = 'This recovery offer is no longer available. Please review your updated cart.'
                 return {'state': 'error', 'state_message': 'This recovery offer is no longer available. Please review the updated total.', 'redirect': '/shop/cart'}
         return super().shop_payment_transaction(order_id, access_token, amount=amount, **kwargs)

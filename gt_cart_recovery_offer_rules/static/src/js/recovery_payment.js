@@ -24,6 +24,12 @@ patch(PaymentForm.prototype, {
                 values = await response.json();
             }
             if (values.state === 'error') {
+                if (values.redirect === '/shop/cart') {
+                    // Totals may have changed after safe reward removal. Show
+                    // the native cart and notice before any further payment.
+                    window.location.assign('/shop/cart');
+                    return;
+                }
                 this._handlePaymentProcessingError(values);
                 return;
             }
