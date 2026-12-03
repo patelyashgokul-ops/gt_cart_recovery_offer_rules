@@ -19,10 +19,10 @@ class RecoveryRule(models.Model):
     website_id = fields.Many2one("website", required=True, check_company=True, ondelete="restrict")
     sequence = fields.Integer(default=10)
     currency_id = fields.Many2one(related="company_id.currency_id")
-    minimum_cart_amount = fields.Monetary()
+    minimum_cart_amount = fields.Float()
     minimum_margin_percent = fields.Float(default=20, required=True, groups=MANAGER)
     maximum_discount_percent = fields.Float(default=10, required=True, groups=MANAGER)
-    maximum_discount_amount = fields.Monetary(groups=MANAGER)
+    maximum_discount_amount = fields.Float(groups=MANAGER)
     maximum_discount_amount_enabled = fields.Boolean(groups=MANAGER)
     fixed_cap_defined = fields.Boolean(groups=MANAGER, copy=False)
     abandonment_delay_hours = fields.Float(default=2, required=True)
@@ -57,7 +57,7 @@ class RecoveryRule(models.Model):
             except (TypeError, ValueError, OverflowError):
                 pass
             raise ValidationError(self.env._("Rule amounts and durations must be finite numbers."))
-        # Validate raw monetary inputs before Monetary applies its currency rounding.
+        # Retain configured precision. The engine applies the order currency increment.
         for name in ("minimum_cart_amount", "maximum_discount_amount"):
             if name in values and float(values[name]) < 0:
                 raise ValidationError(self.env._("Rule amounts cannot be negative."))
@@ -85,7 +85,12 @@ class RecoveryRule(models.Model):
         return super().write(values)
 
     def copy_data(self, default=None):
-        return super().copy_data(default={"active": False, **(default or {})})
+        defaults = {"active": False, **(default or {})}
+        copied_values = super().copy_data(default=defaults)
+        for rule, values in zip(self, copied_values):
+            if not rule.fixed_cap_defined and "maximum_discount_amount" not in defaults:
+                values.pop("maximum_discount_amount", None)
+        return copied_values
 
     @api.constrains("company_id", "website_id", "minimum_cart_amount", "minimum_margin_percent",
                     "maximum_discount_percent", "maximum_discount_amount",

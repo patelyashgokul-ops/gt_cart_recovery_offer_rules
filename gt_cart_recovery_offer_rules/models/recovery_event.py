@@ -54,7 +54,8 @@ class RecoveryEvent(models.Model):
                 or offer.company_id not in self.env.companies
                 or offer.state not in ("draft", "ineligible") or event_type not in allowed_types):
             raise AccessError(self.env._("Invalid recovery evaluation event."))
-        return super(RecoveryEvent, self.sudo()).create({
+        ctx = {key: value for key, value in self.env.context.items() if not key.startswith("default_")}
+        return super(RecoveryEvent, self.sudo().with_context(ctx)).create({
             "company_id": offer.company_id.id, "website_id": offer.website_id.id,
             "offer_id": offer.id, "sale_order_id": offer.original_order_id.id,
             "event_type": event_type, "user_id": self.env.uid,

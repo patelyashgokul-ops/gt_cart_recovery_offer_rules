@@ -9,7 +9,8 @@
                 <field name="website_id"/>
                 <field name="company_id"/>
                 <field name="active"/>
-                <field name="minimum_cart_amount"/>
+                <field name="currency_id" column_invisible="True"/>
+                <field name="minimum_cart_amount" widget="monetary"/>
                 <field name="minimum_margin_percent"/>
                 <field name="maximum_discount_percent"/>
             </list>
@@ -31,14 +32,15 @@
                         <field name="currency_id"/>
                     </group>
                     <group string="Eligibility">
-                        <field name="minimum_cart_amount"/>
+                        <field name="minimum_cart_amount" widget="monetary"/>
                         <field name="abandonment_delay_hours"/>
                     </group>
                     <group string="Margin Protection" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
                         <field name="minimum_margin_percent"/>
                         <field name="maximum_discount_percent"/>
                         <field name="maximum_discount_amount_enabled"/>
-                        <field name="maximum_discount_amount" invisible="not maximum_discount_amount_enabled" force_save="1"/>
+                        <field name="maximum_discount_amount" widget="monetary"
+                               invisible="not maximum_discount_amount_enabled" force_save="1"/>
                     </group>
                     <group string="Offer Timing">
                         <field name="offer_validity_hours"/>

@@ -10,6 +10,7 @@ OFFER_STATES = [
     ("draft", "Draft"), ("active", "Active"), ("redeemed", "Redeemed"),
     ("expired", "Expired"), ("cancelled", "Cancelled"), ("ineligible", "Ineligible"),
 ]
+REMINDER_STATES = [("queued", "Queued"), ("sent", "Sent"), ("failed", "Failed")]
 
 
 class RecoveryOffer(models.Model):
@@ -30,19 +31,19 @@ class RecoveryOffer(models.Model):
     cart_fingerprint = fields.Char(readonly=True, groups=MANAGER)
     rate_context = fields.Json(readonly=True, groups=MANAGER)
 
-    eligible_revenue = fields.Monetary(readonly=True, groups=MANAGER)
+    eligible_revenue = fields.Float(readonly=True, groups=MANAGER)
     estimated_cost = fields.Float(readonly=True, groups=MANAGER)
     original_gross_profit = fields.Float(readonly=True, groups=MANAGER)
     original_margin_percent = fields.Float(readonly=True, groups=MANAGER)
     minimum_margin_percent = fields.Float(readonly=True, groups=MANAGER)
     requested_discount = fields.Float(readonly=True, groups=MANAGER)
-    maximum_safe_discount = fields.Monetary(readonly=True, groups=MANAGER)
+    maximum_safe_discount = fields.Float(readonly=True, groups=MANAGER)
     maximum_discount_percent = fields.Float(readonly=True, groups=MANAGER)
     percentage_discount_cap = fields.Float(readonly=True, groups=MANAGER)
     fixed_cap_enabled = fields.Boolean(readonly=True, groups=MANAGER)
     fixed_discount_cap = fields.Float(readonly=True, groups=MANAGER)
-    approved_discount = fields.Monetary(readonly=True, groups=MANAGER)
-    estimated_final_revenue = fields.Monetary(readonly=True, groups=MANAGER)
+    approved_discount = fields.Float(readonly=True, groups=MANAGER)
+    estimated_final_revenue = fields.Float(readonly=True, groups=MANAGER)
     estimated_final_profit = fields.Float(readonly=True, groups=MANAGER)
     estimated_final_margin_percent = fields.Float(readonly=True, groups=MANAGER)
 
@@ -50,12 +51,8 @@ class RecoveryOffer(models.Model):
     expires_at = fields.Datetime(readonly=True)
     first_reminder_at = fields.Datetime(readonly=True)
     second_reminder_at = fields.Datetime(readonly=True)
-    first_reminder_status = fields.Selection(
-        [("queued", "Queued"), ("sent", "Sent"), ("failed", "Failed")], readonly=True,
-    )
-    second_reminder_status = fields.Selection(
-        selection=first_reminder_status.selection, readonly=True,
-    )
+    first_reminder_status = fields.Selection(REMINDER_STATES, readonly=True)
+    second_reminder_status = fields.Selection(REMINDER_STATES, readonly=True)
     recovered_order_id = fields.Many2one("sale.order", readonly=True, check_company=True, ondelete="restrict")
     redeemed_at = fields.Datetime(readonly=True)
     cancellation_reason = fields.Char(readonly=True)
@@ -134,7 +131,8 @@ class RecoveryOffer(models.Model):
         # This private path elevates only the exact offer and audit inserts after the
         # actor, company, ownership and engine output have been checked.
         with self.env.cr.savepoint():
-            offer = super(RecoveryOffer, self.sudo()).create(values)
+            ctx = {key: value for key, value in self.env.context.items() if not key.startswith("default_")}
+            offer = super(RecoveryOffer, self.sudo().with_context(ctx)).create(values)
             audit = self.env["gt.cart.recovery.event"]
             audit._append_evaluation_event(offer, "evaluation")
             audit._append_evaluation_event(offer, "offer_created" if result["eligible"] else "ineligible")

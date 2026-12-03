@@ -12,8 +12,8 @@
                 <field name="customer_id"/>
                 <field name="created_at"/>
                 <field name="expires_at"/>
-                <field name="approved_discount"/>
-                <field name="currency_id"/>
+                <field name="approved_discount" widget="monetary"/>
+                <field name="currency_id" column_invisible="True"/>
             </list>
         </field>
     </record>
@@ -40,20 +40,20 @@
                         <field name="cart_fingerprint"/>
                     </group>
                     <group string="Financial Evaluation" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
-                        <field name="eligible_revenue"/>
-                        <field name="estimated_cost"/>
-                        <field name="original_gross_profit"/>
+                        <field name="eligible_revenue" widget="monetary"/>
+                        <field name="estimated_cost" widget="monetary"/>
+                        <field name="original_gross_profit" widget="monetary"/>
                         <field name="original_margin_percent"/>
                         <field name="minimum_margin_percent"/>
-                        <field name="requested_discount"/>
-                        <field name="maximum_safe_discount"/>
+                        <field name="requested_discount" widget="monetary"/>
+                        <field name="maximum_safe_discount" widget="monetary"/>
                         <field name="maximum_discount_percent"/>
-                        <field name="percentage_discount_cap"/>
+                        <field name="percentage_discount_cap" widget="monetary"/>
                         <field name="fixed_cap_enabled"/>
-                        <field name="fixed_discount_cap"/>
-                        <field name="approved_discount"/>
-                        <field name="estimated_final_revenue"/>
-                        <field name="estimated_final_profit"/>
+                        <field name="fixed_discount_cap" widget="monetary"/>
+                        <field name="approved_discount" widget="monetary"/>
+                        <field name="estimated_final_revenue" widget="monetary"/>
+                        <field name="estimated_final_profit" widget="monetary"/>
                         <field name="estimated_final_margin_percent"/>
                     </group>
                     <group string="Offer Validity">
