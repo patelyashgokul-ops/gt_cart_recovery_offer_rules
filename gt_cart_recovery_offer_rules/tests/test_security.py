@@ -4,6 +4,7 @@ from freezegun import freeze_time
 from psycopg2.errors import CheckViolation, UniqueViolation
 
 from odoo.exceptions import AccessError
+from odoo.orm.models import get_public_method
 from odoo.tools import SQL
 
 from .common import ADDON, ENGINE, EVENT, OFFER, RULE, RecoveryCase
@@ -46,6 +47,14 @@ class TestRecoverySecurity(RecoveryCase):
             self.env[ENGINE].with_user(self.reader)._evaluate_cart(offer.original_order_id)
         with self.assertRaises(AccessError):
             self.env[EVENT].with_user(self.reader)._append_evaluation_event(offer, "evaluation")
+        public_offer = self.env[OFFER].with_user(self.manager)
+        with self.assertRaises(AccessError):
+            get_public_method(public_offer, "_create_from_cart_evaluation")
+        get_public_method(public_offer, "write")
+        imported = public_offer.load([".id", "approved_discount"], [[str(offer.id), "99"]])
+        self.assertFalse(imported["ids"])
+        self.assertEqual(imported["messages"][0]["type"], "error")
+        self.assertEqual(offer.approved_discount, 10)
 
     def test_financial_fields_read_export_and_aggregate(self):
         offer = self.create_offer()
@@ -61,6 +70,7 @@ class TestRecoverySecurity(RecoveryCase):
         for operation in (
             lambda: reader_offer.read(["estimated_cost"]),
             lambda: exportable_offer.export_data(["estimated_cost"]),
+            lambda: offer.event_ids.with_user(exporter).export_data(["offer_id/estimated_cost"]),
             lambda: reader_offer.read_group([], [], ["estimated_cost:sum"]),
             lambda: reader_offer.search([("estimated_cost", ">", 0)]),
             lambda: self.rule.with_user(self.reader).write({"minimum_margin_percent": 0}),
