@@ -20,15 +20,18 @@ class RecoveryRule(models.Model):
     sequence = fields.Integer(default=10, help="Rules are selected by sequence then ID. The first rule meeting amount and delay wins; category or margin rejection never falls back to another rule.")
     currency_id = fields.Many2one(related="company_id.currency_id")
     minimum_cart_amount = fields.Float()
-    minimum_margin_percent = fields.Float(default=20, required=True, groups=MANAGER)
+    minimum_margin_percent = fields.Float(default=20, required=True, groups=MANAGER,
+        help='Minimum estimated gross product margin after recovery discount: (untaxed eligible revenue minus estimated product cost) / untaxed eligible revenue. This is margin, not markup on cost; shipping, fees and operating costs are excluded.')
     maximum_discount_percent = fields.Float(default=10, required=True, groups=MANAGER)
     maximum_discount_amount = fields.Float(groups=MANAGER)
     maximum_discount_amount_enabled = fields.Boolean(groups=MANAGER)
     fixed_cap_defined = fields.Boolean(groups=MANAGER, copy=False)
     abandonment_delay_hours = fields.Float(default=2, required=True)
-    offer_validity_hours = fields.Float(default=48, required=True)
+    offer_validity_hours = fields.Float(default=48, required=True,
+        help='Validity from offer issuance. Expiry blocks new use immediately, even before scheduled cleanup. A valid protected payment already in progress remains subject to reconciliation.')
     second_reminder_enabled = fields.Boolean()
-    second_reminder_delay_hours = fields.Float(default=24, required=True)
+    second_reminder_delay_hours = fields.Float(default=24, required=True,
+        help='Delay after verified successful outgoing processing of the first reminder. A purchase, protected payment, expiry or communication opt-out suppresses or defers further contact.')
     excluded_category_ids = fields.Many2many("product.category")
     no_discount_reminder_enabled = fields.Boolean()
     notes = fields.Text()

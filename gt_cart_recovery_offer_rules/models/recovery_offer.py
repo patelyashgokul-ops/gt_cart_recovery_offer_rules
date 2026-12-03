@@ -41,7 +41,8 @@ class RecoveryOffer(models.Model):
     original_margin_percent = fields.Float(readonly=True, groups=MANAGER)
     minimum_margin_percent = fields.Float(readonly=True, groups=MANAGER)
     requested_discount = fields.Float(readonly=True, groups=MANAGER)
-    maximum_safe_discount = fields.Float(readonly=True, groups=MANAGER)
+    maximum_safe_discount = fields.Float(readonly=True, groups=MANAGER,
+        help='Largest recovery discount that preserves the configured estimated gross product margin, rounded down to the order currency increment. Percentage and fixed caps may reduce approval further.')
     maximum_discount_percent = fields.Float(readonly=True, groups=MANAGER)
     percentage_discount_cap = fields.Float(readonly=True, groups=MANAGER)
     fixed_cap_enabled = fields.Boolean(readonly=True, groups=MANAGER)
