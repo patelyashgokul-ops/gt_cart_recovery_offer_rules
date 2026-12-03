@@ -63,7 +63,7 @@ class RecoveryRedemption(http.Controller):
         if grant.get('user_id') != request.env.uid or grant.get('website_id') != request.env.website.id:
             return request.env['gt.cart.recovery.offer'].sudo().browse()
         offer = request.env['gt.cart.recovery.offer'].sudo().browse(grant.get('offer_id')).exists()
-        if not offer or not grant.get('digest') or not hmac.compare_digest(grant['digest'], offer._credential_digest()):
+        if not offer or not grant.get('digest') or not offer._has_credential_digest(grant['digest']):
             return request.env['gt.cart.recovery.offer'].sudo().browse()
         if (offer.company_id != request.env.website.company_id or offer.website_id != request.env.website
                 or offer.original_order_id.partner_id != offer.customer_id
@@ -88,7 +88,7 @@ class RecoveryRedemption(http.Controller):
             return self._response(status=404)
         # No cart reads, restoration, discount application or redemption on GET.
         request.session['gt_recovery_grant'] = {
-            'offer_id': offer.id, 'digest': offer._credential_digest(),
+            'offer_id': offer.id, 'digest': hashlib.sha256(token.encode('ascii')).hexdigest(),
             'user_id': request.env.uid, 'website_id': request.env.website.id,
             'cart_proof': hashlib.sha256((offer.original_order_id.access_token or '').encode()).hexdigest(),
         }

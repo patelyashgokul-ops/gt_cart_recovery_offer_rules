@@ -35,6 +35,7 @@ class RecoveryReminder(models.Model):
     cancelled_at = fields.Datetime(readonly=True)
     handoff_at = fields.Datetime(readonly=True)
     state = fields.Selection(STATES, default='pending', required=True, readonly=True, index=True)
+    work_at = fields.Datetime(default=fields.Datetime.now, readonly=True, index=True)
     attempt_count = fields.Integer(readonly=True)
     next_retry_at = fields.Datetime(readonly=True, index=True)
     retry_exhausted = fields.Boolean(readonly=True)

@@ -12,3 +12,7 @@ from . import recovery_loyalty
 from . import redemption_order
 from . import redemption_payment
 from . import payment_preparation
+from . import recovery_reminder
+from . import recovery_consent
+from . import recovery_mail
+from . import recovery_automation

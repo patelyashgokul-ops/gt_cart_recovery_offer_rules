@@ -52,6 +52,35 @@ class RedemptionOffer(models.Model):
         self.env.cr.execute('''CREATE TABLE IF NOT EXISTS gt_cart_recovery_secret (
             offer_id integer PRIMARY KEY REFERENCES gt_cart_recovery_offer(id) ON DELETE CASCADE,
             digest varchar(64) NOT NULL UNIQUE)''')
+        self.env.cr.execute('''CREATE TABLE IF NOT EXISTS gt_cart_recovery_email_secret (
+            offer_id integer NOT NULL REFERENCES gt_cart_recovery_offer(id) ON DELETE CASCADE,
+            slot varchar(6) NOT NULL CHECK(slot IN ('first','second')),
+            digest varchar(64) NOT NULL UNIQUE, PRIMARY KEY(offer_id,slot))''')
+
+    def _has_credential_digest(self, digest):
+        self.env.cr.execute('''SELECT 1 FROM gt_cart_recovery_secret WHERE offer_id=%s AND digest=%s
+            UNION ALL SELECT 1 FROM gt_cart_recovery_email_secret WHERE offer_id=%s AND digest=%s''',
+                            [self.id, digest, self.id, digest])
+        return bool(self.env.cr.fetchone()) and not self.token_revoked_at
+
+    def _email_digest_exists(self, slot):
+        self.env.cr.execute('SELECT 1 FROM gt_cart_recovery_email_secret WHERE offer_id=%s AND slot=%s', [self.id, slot])
+        return bool(self.env.cr.fetchone()) and not self.token_revoked_at
+
+    def _issue_email_token(self, slot):
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        self._lock_redemption()
+        if (slot not in ('first', 'second') or self.state != 'active' or self.token_revoked_at
+                or self.expires_at <= fields.Datetime.now() or self._protected_reservation()):
+            raise ValidationError(MESSAGE)
+        if self._email_digest_exists(slot):
+            raise ValidationError('The logical reminder already has a credential; reuse its mail payload.')
+        raw = secrets.token_urlsafe(32)
+        self.env.cr.execute('INSERT INTO gt_cart_recovery_email_secret(offer_id,slot,digest) VALUES (%s,%s,%s)',
+                            [self.id, slot, hashlib.sha256(raw.encode('ascii')).hexdigest()])
+        self._internal_update({'token_issued_at': fields.Datetime.now()})
+        self._audit_redemption('credential_issued', 'EMAIL_CREDENTIAL_' + slot.upper(), once=True)
+        return raw
 
     def _lock_redemption(self):
         self.ensure_one()
@@ -78,6 +107,7 @@ class RedemptionOffer(models.Model):
             raise ValidationError(MESSAGE)
         raw = secrets.token_urlsafe(32)
         digest = hashlib.sha256(raw.encode('ascii')).hexdigest()
+        self.env.cr.execute('DELETE FROM gt_cart_recovery_email_secret WHERE offer_id=%s', [self.id])
         self.env.cr.execute('''INSERT INTO gt_cart_recovery_secret (offer_id, digest) VALUES (%s, %s)
             ON CONFLICT (offer_id) DO UPDATE SET digest = EXCLUDED.digest''', [self.id, digest])
         self._internal_update({'token_issued_at': fields.Datetime.now(), 'token_revoked_at': False})
@@ -94,6 +124,7 @@ class RedemptionOffer(models.Model):
     def _revoke_credential(self):
         if self.token_issued_at and not self.token_revoked_at:
             self.env.cr.execute('DELETE FROM gt_cart_recovery_secret WHERE offer_id = %s', [self.id])
+            self.env.cr.execute('DELETE FROM gt_cart_recovery_email_secret WHERE offer_id = %s', [self.id])
             self._internal_update({'token_revoked_at': fields.Datetime.now()})
             self._audit_redemption('credential_revoked', 'CREDENTIAL_REVOKED')
 
@@ -107,7 +138,8 @@ class RedemptionOffer(models.Model):
             digest = hashlib.sha256(token.encode('ascii')).hexdigest()
         except UnicodeError:
             return empty
-        self.env.cr.execute('SELECT offer_id, digest FROM gt_cart_recovery_secret WHERE digest = %s', [digest])
+        self.env.cr.execute('''SELECT offer_id, digest FROM gt_cart_recovery_secret WHERE digest = %s
+            UNION ALL SELECT offer_id,digest FROM gt_cart_recovery_email_secret WHERE digest=%s''', [digest, digest])
         row = self.env.cr.fetchone()
         if not row or not hmac.compare_digest(row[1], digest):
             return empty

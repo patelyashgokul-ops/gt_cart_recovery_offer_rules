@@ -1,0 +1,262 @@
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+from odoo.fields import Domain
+from .recovery_rule import MANAGER
+
+NATIVE_SCOPE = object()
+
+
+class AutomationWebsite(models.Model):
+    _inherit = 'website'
+
+    gt_recovery_automation_enabled = fields.Boolean(string='Enable recovery automation', default=False, groups=MANAGER)
+    gt_recovery_email_enabled = fields.Boolean(string='Send automatic customer emails', default=False, groups=MANAGER)
+    gt_recovery_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
+    gt_recovery_email_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
+    gt_recovery_last_processed_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        protected = {'gt_recovery_activated_at', 'gt_recovery_email_activated_at', 'gt_recovery_last_processed_at'}
+        if any(protected & v.keys() for v in vals_list):
+            raise AccessError('Automation timestamps are maintained internally.')
+        if any(v.get('gt_recovery_automation_enabled') or v.get('gt_recovery_email_enabled') for v in vals_list):
+            raise ValidationError('Create the website first, then activate recovery after reviewing its settings.')
+        return super().create(vals_list)
+
+    def write(self, vals):
+        protected = {'gt_recovery_activated_at', 'gt_recovery_email_activated_at', 'gt_recovery_last_processed_at'}
+        if protected & vals.keys():
+            raise AccessError('Automation timestamps are maintained internally.')
+        controls = {'gt_recovery_automation_enabled', 'gt_recovery_email_enabled', 'gt_cart_recovery_enabled'}
+        if controls & vals.keys():
+            for website in self:
+                website._check_recovery_company(website.company_id.id)
+                if vals.get('gt_recovery_email_enabled') and not vals.get('gt_recovery_automation_enabled', website.gt_recovery_automation_enabled):
+                    raise ValidationError('Enable recovery automation before customer email delivery.')
+            # Lock carts before settings mutation, matching the common business lock order.
+            reminders = self.env['gt.cart.recovery.reminder'].sudo().search([
+                ('website_id', 'in', self.ids), ('state', 'in', ['pending', 'queued', 'failed'])], order='sale_order_id,id')
+            for reminder in reminders:
+                reminder._lock()
+            for website in self:
+                updates = dict(vals)
+                if vals.get('gt_recovery_automation_enabled') and not website.gt_recovery_automation_enabled:
+                    updates['gt_recovery_activated_at'] = fields.Datetime.now()
+                if vals.get('gt_recovery_email_enabled') and not website.gt_recovery_email_enabled:
+                    updates['gt_recovery_email_activated_at'] = fields.Datetime.now()
+                if vals.get('gt_recovery_automation_enabled') is False or vals.get('gt_cart_recovery_enabled') is False:
+                    updates['gt_recovery_email_enabled'] = False
+                super(AutomationWebsite, website).write(updates)
+            for reminder in reminders:
+                if any(vals.get(name) is False for name in controls):
+                    reminder._suppress('AUTOMATION_DISABLED')
+            return True
+        return super().write(vals)
+
+    def _cron_send_abandoned_cart_email(self):
+        # Scope only the native cron's computed search; unmanaged behavior stays native.
+        return super(AutomationWebsite, self.with_context(_gt_native_recovery_scope=NATIVE_SCOPE))._cron_send_abandoned_cart_email()
+
+
+class AutomationSettings(models.TransientModel):
+    _inherit = 'res.config.settings'
+
+    gt_recovery_automation_enabled = fields.Boolean(related='website_id.gt_recovery_automation_enabled', readonly=False, groups=MANAGER)
+    gt_recovery_email_enabled = fields.Boolean(related='website_id.gt_recovery_email_enabled', readonly=False, groups=MANAGER)
+    gt_recovery_activated_at = fields.Datetime(related='website_id.gt_recovery_activated_at', groups=MANAGER)
+    gt_recovery_last_processed_at = fields.Datetime(related='website_id.gt_recovery_last_processed_at', groups=MANAGER)
+
+
+class AutomationOrder(models.Model):
+    _inherit = 'sale.order'
+
+    gt_recovery_next_scan = fields.Datetime(default=fields.Datetime.now, readonly=True, copy=False, index=True)
+
+    def _search_abandoned_cart(self, operator, value):
+        result = super()._search_abandoned_cart(operator, value)
+        if result is not NotImplemented and self.env.context.get('_gt_native_recovery_scope') is NATIVE_SCOPE:
+            result = Domain(result) & Domain('website_id.gt_recovery_automation_enabled', '=', False)
+        return result
+
+    def _recovery_native_guard(self):
+        if self.sudo().filtered(lambda order: order.website_id.gt_recovery_automation_enabled):
+            raise ValidationError('This website uses Cart Recovery automation. Use its authorized reminder actions.')
+
+    def action_recovery_email_send(self):
+        self._recovery_native_guard()
+        return super().action_recovery_email_send()
+
+    def _cart_recovery_email_send(self):
+        unmanaged = self.filtered(lambda order: not order.website_id.gt_recovery_automation_enabled)
+        if unmanaged:
+            return super(AutomationOrder, unmanaged)._cart_recovery_email_send()
+
+    def message_post(self, **kwargs):
+        if self.env.context.get('website_sale_send_recovery_email'):
+            self._recovery_native_guard()
+        return super().message_post(**kwargs)
+
+    def _notify_thread(self, message, **kwargs):
+        if self.env.context.get('website_sale_send_recovery_email'):
+            self._recovery_native_guard()
+        return super()._notify_thread(message, **kwargs)
+
+    def write(self, vals):
+        if 'gt_recovery_next_scan' in vals:
+            raise AccessError('Scan progress is maintained internally.')
+        return super().write(vals)
+
+    def action_confirm(self):
+        # Includes purchases without applying a recovery incentive and no-discount carts.
+        for order in self.sorted('id'):
+            order._recovery_lock_cart()
+        result = super().action_confirm()
+        for order in self.filtered(lambda order: order.state == 'sale'):
+            reminders = self.env['gt.cart.recovery.reminder'].sudo().search([
+                ('sale_order_id', '=', order.id), ('state', 'in', ['pending', 'queued', 'failed'])], order='id')
+            for reminder in reminders:
+                reminder._lock()
+                reminder._suppress('PURCHASE_DETECTED')
+            offers = self.env['gt.cart.recovery.offer'].sudo().search([
+                ('original_order_id', '=', order.id), ('state', '=', 'active')])
+            for offer in offers:
+                if not offer._protected_reservation():
+                    offer._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
+        return result
+
+
+class AutomationOffer(models.Model):
+    _inherit = 'gt.cart.recovery.offer'
+
+    automation_check_at = fields.Datetime(default=fields.Datetime.now, readonly=True, copy=False, index=True)
+
+    def action_queue_first_reminder(self):
+        self.ensure_one()
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        reminder = self.env['gt.cart.recovery.reminder']._schedule(self.original_order_id, offer=self)
+        reminder.action_queue()
+        return {'type': 'ir.actions.act_window', 'res_model': 'gt.cart.recovery.reminder', 'res_id': reminder.id, 'view_mode': 'form'}
+
+    def _transition(self, target, reason):
+        result = super()._transition(target, reason)
+        if target in ('expired', 'cancelled'):
+            reminders = self.env['gt.cart.recovery.reminder'].sudo().search([
+                ('offer_id', '=', self.id), ('state', 'in', ['pending', 'queued', 'failed'])], order='id')
+            for reminder in reminders:
+                reminder._lock()
+                reminder._suppress('OFFER_' + target.upper())
+        return result
+
+
+class RecoveryAutomation(models.AbstractModel):
+    _name = 'gt.cart.recovery.automation'
+    _description = 'Bounded Cart Recovery Automation'
+
+    def _actor(self):
+        if not (self.env.su or self.env.user.has_group(MANAGER)):
+            raise AccessError('Only Recovery Managers may process automation.')
+
+    def _progress(self, processed):
+        # Verified API commits: never invoke from ordinary business actions.
+        if self.env.context.get('ir_cron_progress_id'):
+            return self.env['ir.cron']._commit_progress(processed, remaining=0)
+        return True
+
+    @api.model
+    def _cron_detect(self, limit=100):
+        self._actor()
+        if not 1 <= limit <= 100:
+            raise ValueError('Batch limit must be 1..100')
+        now = fields.Datetime.now()
+        orders = self.env['sale.order'].sudo().search([
+            ('company_id', 'in', self.env.companies.ids), ('state', '=', 'draft'),
+            ('website_id.gt_cart_recovery_enabled', '=', True),
+            ('website_id.gt_recovery_automation_enabled', '=', True),
+            '|', ('gt_recovery_next_scan', '=', False), ('gt_recovery_next_scan', '<=', now)],
+            order='gt_recovery_next_scan asc nulls first, id', limit=limit)
+        for order in orders:
+            with self.env.cr.savepoint():
+                order = order.with_company(order.company_id)
+                order._recovery_lock_cart()
+                website = order.website_id
+                cutoff = website.gt_recovery_activated_at
+                if cutoff and order.gt_recovery_activity_at >= cutoff:
+                    service = self.env['gt.cart.recovery.service'].sudo().with_company(order.company_id)
+                    result = service._generate(order)
+                    offer = self.env['gt.cart.recovery.offer'].sudo().browse(result.get('offer_id'))
+                    if offer or result.get('reminder_eligible'):
+                        self.env['gt.cart.recovery.reminder'].sudo().with_company(order.company_id)._schedule(order, result=result, offer=offer)
+                super(AutomationOrder, order).write({'gt_recovery_next_scan': fields.Datetime.add(now, minutes=15)})
+                super(AutomationWebsite, website).write({'gt_recovery_last_processed_at': now})
+            if not self._progress(1):
+                break
+        return len(orders)
+
+    @api.model
+    def _cron_reminders(self, limit=100):
+        self._actor()
+        if not 1 <= limit <= 100:
+            raise ValueError('Batch limit must be 1..100')
+        now = fields.Datetime.now()
+        reminders = self.env['gt.cart.recovery.reminder'].sudo().search([
+            ('company_id', 'in', self.env.companies.ids), ('work_at', '<=', now)], order='work_at,id', limit=limit)
+        for reminder in reminders:
+            with self.env.cr.savepoint():
+                reminder = reminder.with_company(reminder.company_id)
+                reminder._lock()
+                reminder._update({'work_at': fields.Datetime.add(now, minutes=5)})
+                if reminder.state == 'pending':
+                    reminder._queue()
+                elif reminder.state == 'failed':
+                    reminder._retry()
+                elif reminder.state == 'queued':
+                    mail = reminder.mail_id
+                    if not mail:
+                        reminder._update({'state': 'delivery_uncertain', 'failure_reason_code': 'MISSING_MAIL'})
+                        reminder._event('MISSING_MAIL')
+                    elif mail.state == 'cancel':
+                        reminder._suppress('MAIL_CANCELLED')
+                    else:
+                        reason = reminder._eligibility()
+                        if reason and reason != 'DEFER_PAYMENT':
+                            reminder._suppress(reason)
+                if reminder.state == 'sent' and reminder.reminder_type == 'first':
+                    self.env['gt.cart.recovery.reminder']._schedule(reminder.sale_order_id, first=reminder)
+                    reminder._update({'work_at': False})
+                elif reminder.state in ('suppressed', 'cancelled', 'delivery_uncertain') or (reminder.state == 'sent' and reminder.reminder_type == 'second'):
+                    reminder._update({'work_at': False})
+                elif reminder.state == 'failed' and not reminder.next_retry_at:
+                    reminder._update({'work_at': False})
+            if not self._progress(1):
+                break
+        return len(reminders)
+
+    @api.model
+    def _cron_expire(self, limit=100):
+        self._actor()
+        if not 1 <= limit <= 100:
+            raise ValueError('Batch limit must be 1..100')
+        now = fields.Datetime.now()
+        offers = self.env['gt.cart.recovery.offer'].sudo().search([
+            ('company_id', 'in', self.env.companies.ids), ('state', '=', 'active'),
+            ('automation_check_at', '<=', now)], order='automation_check_at,id', limit=limit)
+        for offer in offers:
+            with self.env.cr.savepoint():
+                offer = offer.with_company(offer.company_id)
+                offer._lock_redemption()
+                offer._internal_update({'automation_check_at': fields.Datetime.add(now, minutes=15)})
+                reservation = offer._protected_reservation()
+                if reservation:
+                    reservation.transaction_id._recovery_sync()
+                    if offer.expires_at <= now:
+                        offer._revoke_credential()
+                        offer._audit_redemption('payment_pending', 'EXPIRY_PAYMENT_DEFERRED', once=True)
+                    # Preserve active association/amount until native reconciliation.
+                elif offer.original_order_id.state == 'sale':
+                    offer._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
+                elif offer.expires_at <= now:
+                    offer._transition('expired', 'ABSOLUTE_EXPIRY_REACHED')
+            if not self._progress(1):
+                break
+        return len(offers)

@@ -144,6 +144,7 @@ class RecoveryService(models.AbstractModel):
                 'fixed_cap_enabled': rule.maximum_discount_amount_enabled,
                 'excluded_category_ids': sorted(rule.excluded_category_ids.ids),
                 'no_discount_reminder_enabled': rule.no_discount_reminder_enabled,
+                'second_reminder_enabled': rule.second_reminder_enabled,
             },
         })
         offer._transition('active', 'ELIGIBLE')
