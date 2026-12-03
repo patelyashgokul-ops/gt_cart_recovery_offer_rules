@@ -68,6 +68,16 @@ class RecoveryOffer(models.Model):
         "AND rule_id IS NOT NULL AND expires_at IS NOT NULL AND expires_at > created_at))",
         "Active and redeemed offers require an approved discount, an expiry and a recovery rule.",
     )
+    _active_discount_within_snapshot = models.Constraint(
+        "CHECK (state NOT IN ('active', 'redeemed') OR ("
+        "approved_discount <= requested_discount "
+        "AND approved_discount <= maximum_safe_discount "
+        "AND approved_discount <= percentage_discount_cap "
+        "AND (NOT fixed_cap_enabled OR approved_discount <= fixed_discount_cap) "
+        "AND estimated_final_revenue > 0 "
+        "AND estimated_final_margin_percent >= minimum_margin_percent) IS TRUE)",
+        "Active and redeemed offers must satisfy the financial snapshot limits.",
+    )
 
     _evaluation_fields = (
         "eligible_revenue", "estimated_cost", "original_gross_profit", "original_margin_percent",

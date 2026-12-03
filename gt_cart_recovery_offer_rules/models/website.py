@@ -1,4 +1,4 @@
-from odoo import fields, models
+from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .recovery_rule import MANAGER
@@ -11,12 +11,24 @@ class Website(models.Model):
         string="Enable Cart Recovery Offer Rules", default=False, groups=MANAGER,
     )
 
-    def write(self, vals):
-        if "gt_cart_recovery_enabled" in vals and (
-            (not self.env.su and not self.env.user.has_group(MANAGER))
-            or any(website.company_id not in self.env.companies for website in self)
-        ):
+    @api.model_create_multi
+    def create(self, vals_list):
+        defaults = self.default_get(["company_id", "gt_cart_recovery_enabled"])
+        for vals in vals_list:
+            if vals.get("gt_cart_recovery_enabled", defaults.get("gt_cart_recovery_enabled")):
+                self._check_recovery_company(vals.get("company_id", defaults.get("company_id")))
+        return super().create(vals_list)
+
+    def _check_recovery_company(self, company_id):
+        if (not self.env.su and not self.env.user.has_group(MANAGER)) or company_id not in self.env.companies.ids:
             raise AccessError(self.env._("You cannot change recovery settings for this website."))
+
+    def write(self, vals):
+        if "gt_cart_recovery_enabled" in vals:
+            for website in self:
+                self._check_recovery_company(website.company_id.id)
+                if "company_id" in vals:
+                    self._check_recovery_company(vals["company_id"])
         if "company_id" in vals:
             moving = self.filtered(lambda website: website.company_id.id != vals["company_id"])
             if moving and self.env["gt.cart.recovery.rule"].sudo().with_context(active_test=False).search_count(
