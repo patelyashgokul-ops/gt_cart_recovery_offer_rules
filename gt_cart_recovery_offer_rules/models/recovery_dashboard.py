@@ -125,6 +125,8 @@ class RecoveryDashboard(models.AbstractModel):
         counts['recovered'] = self.env[OFFER]._read_group(domains['recovered'][1],
             aggregates=['recovered_order_id:count_distinct'])[0][0]
         counts['conversion'] = count('cohort_redeemed') / counts['offers'] * 100 if counts['offers'] else None
+        legacy_evaluations = self.env['gt.cart.recovery.event'].search_count(domains['abandoned'][1][:-1] + [
+            ('episode_instrumented', '=', False), ('event_type', 'in', ['evaluation', 'ineligible', 'technical_failure'])])
         if manager:
             counts['exceptions'] = count('exceptions')
         financial = []
@@ -213,6 +215,7 @@ class RecoveryDashboard(models.AbstractModel):
                 'statuses': statuses, 'health': health, 'website_health': website_health,
                 'recent': recent, 'options': options, 'manager': manager, 'comparisons': comparisons,
                 'reminder_performance': reminder_performance,
+                'limitations': {'legacy_evaluation_records_without_episode_evidence': legacy_evaluations},
                 'basis': {'start_utc': str(start), 'end_utc_exclusive': str(end), 'timezone': zone,
                     'currency': 'Separate order-currency totals; no exchange conversion.',
                     'cohort': 'Issue-period offers, outcomes as of now; stages are independent paths.',
