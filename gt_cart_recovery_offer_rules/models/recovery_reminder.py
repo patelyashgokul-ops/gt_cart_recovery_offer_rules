@@ -342,6 +342,6 @@ class RecoveryReminder(models.Model):
 class ReminderEvent(models.Model):
     _inherit = 'gt.cart.recovery.event'
 
-    event_type = fields.Selection(selection_add=[('reminder_operation', 'Reminder operation')])
+    event_type = fields.Selection(selection_add=[('reminder_operation', 'Reminder operation')], ondelete={'reminder_operation': 'cascade'})
     reminder_id = fields.Many2one('gt.cart.recovery.reminder', readonly=True, ondelete='restrict', index=True)
     delivery_state = fields.Selection(STATES, readonly=True)

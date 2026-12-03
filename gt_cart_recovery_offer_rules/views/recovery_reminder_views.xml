@@ -64,7 +64,7 @@
     </record>
     <record id="action_recovery_consents" model="ir.actions.act_window"><field name="name">Communication Permissions</field><field name="res_model">gt.cart.recovery.consent</field><field name="view_mode">list</field></record>
     <record id="recovery_offer_reminder_button" model="ir.ui.view">
-        <field name="name">gt.cart.recovery.offer.reminder</field><field name="model">gt.cart.recovery.offer</field><field name="inherit_id" ref="view_recovery_offer_form"/>
+        <field name="name">gt.cart.recovery.offer.reminder</field><field name="model">gt.cart.recovery.offer</field><field name="inherit_id" ref="recovery_offer_form"/>
         <field name="arch" type="xml"><xpath expr="//header" position="inside"><button name="action_queue_first_reminder" type="object" string="Queue First Reminder" invisible="state != 'active'" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/></xpath></field>
     </record>
 </odoo>

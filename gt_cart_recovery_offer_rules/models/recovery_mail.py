@@ -92,6 +92,7 @@ class RecoveryMail(models.Model):
         result = super(RecoveryMail, ordinary).send(auto_commit=auto_commit, raise_exception=raise_exception,
                                                    post_send_callback=post_send_callback) if ordinary else True
         if recovery:
+            self.check_access('write')
             if not auto_commit:
                 raise UserError('Recovery messages are processed only by the standard scheduled mail queue.')
             for mail in recovery:
