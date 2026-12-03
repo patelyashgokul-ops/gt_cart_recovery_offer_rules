@@ -4,7 +4,7 @@ import re
 
 
 class RecoveryURLFilter(logging.Filter):
-    _url = re.compile(r'(/shop/cart/recovery/)[A-Za-z0-9_-]{43}(?=[/?\s\"\']|$)')
+    _url = re.compile(r'(/shop/cart/recovery/(?:stop/)?)[A-Za-z0-9_-]{43}(?=[/?\s\"\']|$)')
     _cart_token = re.compile(r'([?&]access_token=)[^&\s\"\']+')
 
     def filter(self, record):

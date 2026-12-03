@@ -23,8 +23,8 @@
                     <field name="state" widget="statusbar"/>
                 </header>
                 <sheet>
-                    <div class="alert alert-info" invisible="state != 'delivery_uncertain'">External mail acceptance is uncertain. Automatic retry is blocked. Review server evidence before any further customer contact.</div>
-                    <div class="alert alert-info" invisible="state != 'sent'">The outgoing mail operation succeeded. This does not confirm inbox delivery.</div>
+                    <div class="alert alert-info" role="status" invisible="state != 'delivery_uncertain'">External mail acceptance is uncertain. Automatic retry is blocked. Review server evidence before any further customer contact.</div>
+                    <div class="alert alert-info" role="status" invisible="state != 'sent'">The outgoing mail operation succeeded. This does not confirm inbox delivery.</div>
                     <group string="Reminder Information"><field name="reference"/><field name="customer_id"/><field name="website_id"/><field name="company_id"/><field name="rule_id"/><field name="reminder_type"/><field name="communication_mode"/></group>
                     <group string="Scheduling"><field name="scheduled_at"/><field name="expires_at"/><field name="abandonment_episode_key"/></group>
                     <group string="Delivery Status"><field name="recipient_snapshot" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="queued_at"/><field name="handoff_at"/><field name="sent_at"/><field name="cancelled_at"/><field name="suppression_reason"/></group>

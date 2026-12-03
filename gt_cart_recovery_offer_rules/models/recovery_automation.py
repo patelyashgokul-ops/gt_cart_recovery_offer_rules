@@ -1,6 +1,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
+from odoo.tools import SQL
 from .recovery_rule import MANAGER
 
 NATIVE_SCOPE = object()
@@ -14,6 +15,19 @@ class AutomationWebsite(models.Model):
     gt_recovery_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
     gt_recovery_email_activated_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
     gt_recovery_last_processed_at = fields.Datetime(readonly=True, copy=False, groups=MANAGER)
+    gt_recovery_activation_summary = fields.Text(compute='_compute_recovery_activation_summary', groups=MANAGER)
+
+    def _compute_recovery_activation_summary(self):
+        for website in self:
+            rules = self.env['gt.cart.recovery.rule'].search([('website_id', '=', website.id), ('active', '=', True)])
+            details = [self.env._('Website: %s. Automatic customer emails: %s. Native follow-up configured: %s (paused while custom automation owns this website).',
+                                  website.name, 'enabled' if website.gt_recovery_email_enabled else 'disabled',
+                                  'yes' if website.send_abandoned_cart_followup else 'no')]
+            for rule in rules:
+                details.append(self.env._('%s: first reminder after %s hours of abandonment; offer valid %s hours; second reminder %s, delay %s hours after outgoing success.',
+                                          rule.name, rule.abandonment_delay_hours, rule.offer_validity_hours,
+                                          'enabled' if rule.second_reminder_enabled else 'disabled', rule.second_reminder_delay_hours))
+            website.gt_recovery_activation_summary = '\n'.join(details)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -47,6 +61,8 @@ class AutomationWebsite(models.Model):
                     updates['gt_recovery_email_activated_at'] = fields.Datetime.now()
                 if vals.get('gt_recovery_automation_enabled') is False or vals.get('gt_cart_recovery_enabled') is False:
                     updates['gt_recovery_email_enabled'] = False
+                if vals.get('gt_cart_recovery_enabled') is False:
+                    updates['gt_recovery_automation_enabled'] = False
                 super(AutomationWebsite, website).write(updates)
             for reminder in reminders:
                 if any(vals.get(name) is False for name in controls):
@@ -66,21 +82,29 @@ class AutomationSettings(models.TransientModel):
     gt_recovery_email_enabled = fields.Boolean(related='website_id.gt_recovery_email_enabled', readonly=False, groups=MANAGER)
     gt_recovery_activated_at = fields.Datetime(related='website_id.gt_recovery_activated_at', groups=MANAGER)
     gt_recovery_last_processed_at = fields.Datetime(related='website_id.gt_recovery_last_processed_at', groups=MANAGER)
+    gt_recovery_activation_summary = fields.Text(related='website_id.gt_recovery_activation_summary', groups=MANAGER)
 
 
 class AutomationOrder(models.Model):
     _inherit = 'sale.order'
 
     gt_recovery_next_scan = fields.Datetime(default=fields.Datetime.now, readonly=True, copy=False, index=True)
+    gt_recovery_native_owned_episode = fields.Char(readonly=True, copy=False, index=True, groups=MANAGER)
 
     def _search_abandoned_cart(self, operator, value):
         result = super()._search_abandoned_cart(operator, value)
         if result is not NotImplemented and self.env.context.get('_gt_native_recovery_scope') is NATIVE_SCOPE:
             result = Domain(result) & Domain('website_id.gt_recovery_automation_enabled', '=', False)
+            result &= Domain.custom(to_sql=lambda table: SQL(
+                "COALESCE(%s, '') != COALESCE(%s, 'initial')",
+                table.gt_recovery_native_owned_episode, table.gt_recovery_episode))
         return result
 
+    def _recovery_native_owned(self):
+        return self.website_id.gt_recovery_automation_enabled or self.gt_recovery_native_owned_episode == (self.gt_recovery_episode or 'initial')
+
     def _recovery_native_guard(self):
-        if self.sudo().filtered(lambda order: order.website_id.gt_recovery_automation_enabled):
+        if self.sudo().filtered(lambda order: order._recovery_native_owned()):
             raise ValidationError('This website uses Cart Recovery automation. Use its authorized reminder actions.')
 
     def action_recovery_email_send(self):
@@ -88,7 +112,7 @@ class AutomationOrder(models.Model):
         return super().action_recovery_email_send()
 
     def _cart_recovery_email_send(self):
-        unmanaged = self.filtered(lambda order: not order.website_id.gt_recovery_automation_enabled)
+        unmanaged = self.filtered(lambda order: not order.sudo()._recovery_native_owned())
         if unmanaged:
             return super(AutomationOrder, unmanaged)._cart_recovery_email_send()
 
@@ -103,12 +127,13 @@ class AutomationOrder(models.Model):
         return super()._notify_thread(message, **kwargs)
 
     def write(self, vals):
-        if 'gt_recovery_next_scan' in vals:
+        if {'gt_recovery_next_scan', 'gt_recovery_native_owned_episode'} & vals.keys():
             raise AccessError('Scan progress is maintained internally.')
         return super().write(vals)
 
     def action_confirm(self):
         # Includes purchases without applying a recovery incentive and no-discount carts.
+        self.check_access('write')
         for order in self.sorted('id'):
             order._recovery_lock_cart()
         result = super().action_confirm()

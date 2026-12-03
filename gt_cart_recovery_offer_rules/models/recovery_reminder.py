@@ -5,6 +5,7 @@ from urllib.parse import urlencode, urlsplit
 from odoo import api, fields, models, tools
 from odoo.exceptions import AccessError, ValidationError
 from .recovery_rule import MANAGER
+from .margin_engine import _number
 
 STATES = [(s, s.replace('_', ' ').title()) for s in
           ('pending', 'queued', 'sent', 'failed', 'delivery_uncertain', 'cancelled', 'suppressed')]
@@ -191,7 +192,8 @@ class RecoveryReminder(models.Model):
                     or not result['eligible'] or result['approved_discount'] < offer.approved_discount):
                 return 'OFFER_NO_LONGER_SAFE'
         elif not (result.get('reminder_eligible') and result['rule_id'] == self.rule_id.id
-                  and self.rule_snapshot.get('no_discount_reminder_enabled')):
+                  and self.rule_snapshot.get('no_discount_reminder_enabled')
+                  and _number(result.get('original_margin_percent', -1)) >= _number(self.rule_snapshot['minimum_margin_percent'])):
             return 'NO_DISCOUNT_NOT_ELIGIBLE'
         if self.reminder_type == 'second':
             first = self.search([('sale_order_id', '=', order.id), ('abandonment_episode_key', '=', self.abandonment_episode_key), ('reminder_type', '=', 'first')], limit=1)

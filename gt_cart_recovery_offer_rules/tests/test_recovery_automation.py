@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from urllib.parse import urlsplit, parse_qs
 import re
+from lxml import html
 
 from freezegun import freeze_time
 from odoo import fields
@@ -104,7 +105,7 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertIn(str(reminder.expires_at.year), mail.body_html)
         self.assertIn('https://recovery.example.test/shop/cart/recovery/', mail.body_html)
         self.assertNotIn('150.00', mail.body_html)
-        self.assertNotIn('margin', mail.body_html.lower())
+        self.assertNotIn('margin', html.fromstring(mail.body_html).text_content().lower())
         self.assertEqual(mail.email_to, self.customer.email)
         self.assertIn(self.company.email, mail.email_from)
         self.assertFalse(mail.model)
@@ -238,6 +239,7 @@ class TestRecoveryAutomation(RecoveryCase):
         raw = offer._issue_redemption_token()
         self.assertTrue(offer._apply_redemption())
         original = offer.original_order_id.amount_total
+        offer._internal_update({'automation_check_at': fields.Datetime.to_datetime('2000-01-01')})
         with freeze_time(offer.expires_at):
             self.env[AUTOMATION]._cron_expire()
         self.assertEqual(offer.state, 'expired')

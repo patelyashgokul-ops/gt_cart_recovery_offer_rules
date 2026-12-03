@@ -84,6 +84,9 @@ class RecoveryMail(models.Model):
         reminder._update({'state': 'delivery_uncertain', 'handoff_at': fields.Datetime.now(),
                           'attempt_count': reminder.attempt_count + 1, 'failure_reason_code': 'HANDOFF_CLAIMED'})
         reminder._event('HANDOFF_%s' % reminder.attempt_count)
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_native_owned_episode=%s WHERE id=%s',
+                            [reminder.abandonment_episode_key, reminder.sale_order_id.id])
+        reminder.sale_order_id.invalidate_recordset(['gt_recovery_native_owned_episode'])
         return True
 
     def send(self, auto_commit=False, raise_exception=False, post_send_callback=None):
@@ -119,7 +122,7 @@ class RecoveryMail(models.Model):
 class RecoveryTemplate(models.Model):
     _inherit = 'mail.template'
 
-    def send_mail_batch(self, res_ids, **kwargs):
+    def send_mail_batch(self, res_ids, *args, **kwargs):
         if self.model == 'gt.cart.recovery.reminder' and not authorized(self.env):
             raise AccessError('Recovery templates require reminder authorization.')
         if self.model == 'sale.order':
@@ -128,4 +131,4 @@ class RecoveryTemplate(models.Model):
             if self == native or self.id in websites.cart_recovery_mail_template_id.ids:
                 orders = self.env['sale.order'].browse(res_ids)
                 orders._recovery_native_guard()
-        return super().send_mail_batch(res_ids, **kwargs)
+        return super().send_mail_batch(res_ids, *args, **kwargs)
