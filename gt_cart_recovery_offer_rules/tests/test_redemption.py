@@ -349,6 +349,23 @@ class TestRedemption(RecoveryCase):
         self.assertFalse(order.applied_coupon_ids)
         self.assertFalse(order._recovery_managed_lines())
 
+    def test_mixed_tax_product_allocation(self):
+        self.customer.email = 'mixed-tax@example.test'
+        self.rule.maximum_discount_percent = 15
+        first = self.make_product(cost=75, name='Untaxed item')
+        second = self.make_product(cost=75, name='Taxed item')
+        tax = self.env['account.tax'].create({'name': 'Mixed tax 10', 'amount': 10, 'amount_type': 'percent',
+            'type_tax_use': 'sale', 'company_id': self.company.id})
+        order = self.make_cart(self.line(first, price=100), self.line(second, price=100, tax_ids=[Command.set(tax.ids)]))
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s',
+            [fields.Datetime.now() - timedelta(hours=3), order.id])
+        order.invalidate_recordset()
+        offer = self.env[OFFER].browse(self.env['gt.cart.recovery.service']._generate(order)['offer_id'])
+        self.assertTrue(offer._apply_redemption())
+        self.assertEqual(offer.actual_discount, 12.5)
+        self.assertEqual(order.amount_untaxed, 187.5)
+        self.assertEqual(len(order._recovery_managed_lines()), 2)
+
     def test_rounding_currencies_apply_exact_approved_amount(self):
         for increment, code in ((0.05, 'QCR'), (1, 'RCR')):
             with self.subTest(increment=increment):
@@ -392,6 +409,20 @@ class TestRedemption(RecoveryCase):
         from ..controllers.log_redaction import RecoveryURLFilter
         record = logging.LogRecord('werkzeug', logging.INFO, '', 1,
             'GET /shop/cart/recovery/%s?access_token=%s HTTP/1.1', ('a' * 43, 'cart-secret'), None)
+        record.colored_message = record.getMessage()
+        record.http_request_line = record.getMessage()
         self.assertTrue(RecoveryURLFilter().filter(record))
         self.assertNotIn('a' * 43, record.getMessage())
         self.assertNotIn('cart-secret', record.getMessage())
+        self.assertNotIn('cart-secret', record.colored_message)
+        self.assertNotIn('a' * 43, record.http_request_line)
+
+    def test_payment_rpc_context_cannot_forge_evidence(self):
+        order, offer = self.applied()
+        tx = self.transaction(order)
+        for values in ({'amount': 1}, {'state': 'done'}, {'sale_order_ids': [Command.clear()]}):
+            with self.assertRaises(AccessError):
+                tx.with_context(payment_safe_write=True, _gt_recovery_internal=True).write(values)
+        with self.assertRaises(ValidationError):
+            tx.action_confirm()
+        self.assertFalse(offer.redeemed_at)

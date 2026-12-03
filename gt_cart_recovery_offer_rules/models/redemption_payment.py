@@ -13,9 +13,9 @@ class RedemptionPayment(models.Model):
         self.ensure_one()
         if self._recovery_reservation():
             # Odoo provider preparation may perform HTTP within this transaction.
-            # Only the inspected local/offline implementation is supported until
+            # Only an inert test provider is supported until
             # a separate committed reservation/processing request is implemented.
-            if self.provider_code not in ('custom', 'none') or self.operation == 'online_token':
+            if self.provider_code != 'none' or self.operation == 'online_token':
                 raise ValidationError('Online payment for this recovery offer is temporarily unavailable. Please contact the store.')
             if not self._recovery_sync():
                 raise ValidationError(MESSAGE)
@@ -37,8 +37,15 @@ class RedemptionPayment(models.Model):
             for tx in self:
                 if tx._recovery_reservation() or tx.sale_order_ids.filtered(lambda order: order._recovery_offer()):
                     raise AccessError('Recovery payment evidence cannot be edited directly.')
-            if vals.get('sale_order_ids'):
-                raise AccessError('Payment order associations cannot be edited directly.')
+            target_ids = []
+            for command in vals.get('sale_order_ids', []):
+                if isinstance(command, (list, tuple)) and command:
+                    if command[0] == 4:
+                        target_ids.append(command[1])
+                    elif command[0] == 6:
+                        target_ids.extend(command[2])
+            if self.env['sale.order'].sudo().browse(target_ids).filtered(lambda order: order._recovery_offer()):
+                raise AccessError('Recovery payment order associations cannot be edited directly.')
         return super().write(vals)
 
     def action_confirm(self):
@@ -55,7 +62,7 @@ class RedemptionPayment(models.Model):
             managed = tx.sale_order_ids.filtered(lambda order: order._recovery_offer())
             if not managed:
                 continue
-            if len(tx.sale_order_ids) != 1 or tx.operation in ('refund', 'validation'):
+            if len(tx.sale_order_ids) != 1 or tx.operation in ('refund', 'validation') or tx.state != 'draft':
                 raise ValidationError(MESSAGE)
             order = managed
             offer = order._recovery_offer()
