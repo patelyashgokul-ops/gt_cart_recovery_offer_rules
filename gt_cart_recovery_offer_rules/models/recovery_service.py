@@ -23,11 +23,14 @@ class RecoveryService(models.AbstractModel):
             return 'invalid_for_current_contents'
         return 'business_rejection'
 
+    def _outcome(self, code):
+        return {'success': 'eligible', 'temporarily_deferred': 'deferred',
+                'technical_failure': 'failure'}.get(self._classification(code), 'ineligible')
+
     def _result(self, code, **values):
         return dict(eligible=code == 'ELIGIBLE', reason_code=code, classification=self._classification(code),
                     reason_message=code.replace('_', ' ').capitalize(),
-                    outcome='eligible' if code == 'ELIGIBLE' else
-                    ('deferred' if code in ('CART_NOT_ABANDONED', 'PAYMENT_IN_PROGRESS') else 'ineligible'),
+                    outcome=self._outcome(code),
                     approved_discount=0.0, **values)
 
     def _payment_states(self, order):
@@ -97,7 +100,8 @@ class RecoveryService(models.AbstractModel):
                    'no_discount_available': 'NO_SAFE_DISCOUNT', 'unsupported_line': 'UNSUPPORTED_CART_STRUCTURE'}
         result['reason_code'] = mapping.get(result['reason_code'], result['reason_code'].upper())
         result['classification'] = self._classification(result['reason_code'])
-        result['outcome'] = 'eligible' if result['eligible'] else 'ineligible'
+        result['outcome'] = self._outcome(result['reason_code'])
+        result.setdefault('rule_id', selected.id)
         result['cart_fingerprint'] = order._recovery_fingerprint()
         result['reminder_eligible'] = bool(result['reason_code'] == 'NO_SAFE_DISCOUNT' and selected.no_discount_reminder_enabled)
         if not prior_offer and result['eligible']:

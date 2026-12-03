@@ -175,8 +175,8 @@ class RecoveryOffer(models.Model):
         from .recovery_event import RecoveryEvent
         super(RecoveryEvent, self.env['gt.cart.recovery.event'].sudo()).create({
             'company_id': self.company_id.id, 'website_id': self.website_id.id,
-            'offer_id': self.id, 'sale_order_id': self.original_order_id.id,
-            'event_type': {'active': 'activated', 'expired': 'expired', 'cancelled': 'cancelled',
+            'offer_id': self.id, 'sale_order_id': self.original_order_id.id, 'rule_id': self.rule_id.id,
+            'event_type': 'purchase_detected' if reason == 'PURCHASE_COMPLETED_WITHOUT_OFFER' else {'active': 'activated', 'expired': 'expired', 'cancelled': 'cancelled',
                            'ineligible': 'ineligible'}[target],
             'user_id': self.env.uid, 'reason_code': reason,
             'previous_state': previous, 'new_state': target,
@@ -195,11 +195,15 @@ class RecoveryOffer(models.Model):
         if self.state != 'active':
             return service._result('OFFER_NOT_ACTIVE')
         if order.state == 'sale' or 'done' in service._payment_states(order):
-            self._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
-            return service._result('PURCHASE_COMPLETED_WITHOUT_OFFER')
+            result = service._result('PURCHASE_COMPLETED_WITHOUT_OFFER')
+            self._internal_update({'latest_result': result})
+            self._transition('cancelled', result['reason_code'])
+            return result
         if self.expires_at <= fields.Datetime.now():
-            self._transition('expired', 'OFFER_EXPIRED')
-            return service._result('OFFER_EXPIRED')
+            result = service._result('OFFER_EXPIRED')
+            self._internal_update({'latest_result': result})
+            self._transition('expired', result['reason_code'])
+            return result
         if order._recovery_fingerprint() != self.cart_fingerprint:
             result = service._result('CART_CHANGED')
         else:

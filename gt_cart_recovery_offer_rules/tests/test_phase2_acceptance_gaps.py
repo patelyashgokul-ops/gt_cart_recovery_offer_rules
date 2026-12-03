@@ -75,3 +75,20 @@ class TestRecoveryAcceptanceGaps(RecoveryCase):
         cart.invalidate_recordset()
         self.assertTrue(offer._revalidate()['eligible'])
         self.assertEqual(offer.state, 'active')
+
+    def test_issued_unit_price_change(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        offer = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        original = offer.cart_fingerprint
+        cart.order_line.price_unit = 201
+        self.assertEqual(offer._revalidate()['reason_code'], 'CART_CHANGED')
+        self.assertEqual(offer.state, 'cancelled')
+        self.assertEqual(offer.cart_fingerprint, original)
+
+    def test_outcome_classifications(self):
+        service = self.env['gt.cart.recovery.service']
+        self.assertEqual(service._result('PAYMENT_STATUS_UNKNOWN')['outcome'], 'deferred')
+        self.assertEqual(service._result('CURRENCY_CONVERSION_FAILED')['outcome'], 'failure')
+        self.assertEqual(service._result('EMAIL_INVALID')['classification'], 'invalid_for_current_contents')
+        self.assertEqual(service._result('NO_SAFE_DISCOUNT')['classification'], 'business_rejection')
