@@ -1,0 +1,32 @@
+<odoo>
+    <record id="recovery_evaluate_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.evaluate.wizard.form</field>
+        <field name="model">gt.cart.recovery.evaluate.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Evaluate Website Cart">
+                <div class="alert alert-info" role="status">Internal backend offers only. Website redemption and automatic reminders are not yet implemented.</div>
+                <group>
+                    <field name="order_id" domain="[('website_id', '!=', False)]"/>
+                    <field name="company_id"/><field name="website_id"/>
+                    <field name="offer_id"/><field name="cancellation_reason"/>
+                </group>
+                <group string="Financial Preview"><field name="rule_id"/><field name="eligible_revenue"/>
+                <field name="requested_discount"/><field name="maximum_safe_discount"/>
+                <field name="approved_discount"/><field name="estimated_final_margin_percent"/></group>
+                <field name="result"/>
+                <footer>
+                    <button name="action_evaluate" type="object" string="Evaluate Cart"/>
+                    <button name="action_generate" type="object" string="Generate Recovery Offer" class="btn-primary"/>
+                    <button name="action_open_offer" type="object" string="Open Existing Offer" invisible="not offer_id"/>
+                    <button name="action_cancel_offer" type="object" string="Cancel Offer" invisible="not offer_id"/>
+                    <button special="cancel" string="Close"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+    <record id="action_recovery_evaluate" model="ir.actions.act_window">
+        <field name="name">Evaluate Website Cart</field>
+        <field name="res_model">gt.cart.recovery.evaluate.wizard</field>
+        <field name="view_mode">form</field><field name="target">new</field>
+    </record>
+</odoo>

@@ -17,7 +17,7 @@ class RecoveryRule(models.Model):
     active = fields.Boolean(default=False)
     company_id = fields.Many2one("res.company", required=True, default=lambda self: self.env.company)
     website_id = fields.Many2one("website", required=True, check_company=True, ondelete="restrict")
-    sequence = fields.Integer(default=10)
+    sequence = fields.Integer(default=10, help="Rules are selected by sequence then ID. The first rule meeting amount and delay wins; category or margin rejection never falls back to another rule.")
     currency_id = fields.Many2one(related="company_id.currency_id")
     minimum_cart_amount = fields.Float()
     minimum_margin_percent = fields.Float(default=20, required=True, groups=MANAGER)

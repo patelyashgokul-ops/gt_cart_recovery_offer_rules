@@ -23,14 +23,14 @@
         <field name="model">gt.cart.recovery.offer</field>
         <field name="arch" type="xml">
             <form create="0" edit="0" delete="0" duplicate="0">
-                <header><field name="state" widget="statusbar"/></header>
-                <sheet>
+                <header><button name="action_revalidate" type="object" string="Revalidate Offer" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_cancel" type="object" string="Cancel Offer" invisible="state not in ('draft', 'active')" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_open_cart" type="object" string="Open Original Cart" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="state" widget="statusbar"/></header>
+                <sheet><div class="alert alert-info" role="status">Internal backend offers only. Website redemption and automatic reminders are not yet implemented.</div>
                     <group string="Offer Summary">
                         <field name="reference"/>
                         <field name="website_id"/>
                         <field name="company_id"/>
                         <field name="rule_id"/>
-                        <field name="exception_reason"/>
+                        <field name="exception_reason"/><field name="latest_result" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
                     </group>
                     <group string="Cart Information">
                         <field name="original_order_id"/>
@@ -101,6 +101,11 @@
                 <filter name="ineligible" string="Ineligible" domain="[('state', '=', 'ineligible')]"/>
                 <filter name="expired" string="Expired" domain="[('state', '=', 'expired')]"/>
                 <filter name="active" string="Active" domain="[('state', '=', 'active')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <filter name="changed" string="Invalidated Carts" domain="[('exception_reason', '=', 'CART_CHANGED')]"/>
+                <filter name="cost" string="Missing Costs" domain="[('exception_reason', '=', 'MISSING_PRODUCT_COST')]"/>
+                <filter name="margin" string="Margin Exceptions" domain="[('exception_reason', 'in', ['BELOW_MINIMUM_MARGIN', 'NO_SAFE_DISCOUNT', 'FINANCIAL_ELIGIBILITY_CHANGED'])]"/>
+                <filter name="payment" string="Payment Exceptions" domain="[('exception_reason', 'in', ['PAYMENT_IN_PROGRESS', 'PAYMENT_ALREADY_COMPLETED', 'PAYMENT_STATUS_UNKNOWN'])]"/>
                 <separator/>
                 <filter name="group_website_id" string="Website" context="{'group_by': 'website_id'}"/>
                 <filter name="group_company_id" string="Company" context="{'group_by': 'company_id'}"/>

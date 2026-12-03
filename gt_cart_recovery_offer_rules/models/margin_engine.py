@@ -237,7 +237,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         }
 
     @api.model
-    def _evaluate_cart(self, order, *, requested_discount=None, prior_offer=None):
+    def _evaluate_cart(self, order, *, requested_discount=None, prior_offer=None, selected_rule=None):
         """Evaluate the selected website rule. Requested discounts are untaxed order currency amounts."""
         order = order.with_env(self.env)
         order.ensure_one()
@@ -254,6 +254,8 @@ class RecoveryMarginEngine(models.AbstractModel):
             ("active", "=", True), ("website_id", "=", order.website_id.id),
             ("company_id", "=", order.company_id.id),
         ])
+        if selected_rule:
+            rules &= selected_rule
         if prior_offer:
             prior_offer = prior_offer.with_env(self.env)
             prior_offer.ensure_one()

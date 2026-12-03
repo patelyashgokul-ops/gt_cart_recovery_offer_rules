@@ -11,4 +11,5 @@
     <menuitem id="menu_recovery_configuration" name="Configuration" parent="menu_cart_recovery" sequence="50"/>
     <menuitem id="menu_recovery_rules" name="Recovery Rules" parent="menu_recovery_configuration"
               action="action_recovery_rules" sequence="10"/>
+<menuitem id="menu_recovery_evaluate" name="Evaluate Website Cart" parent="menu_cart_recovery" action="action_recovery_evaluate" groups="gt_cart_recovery_offer_rules.group_recovery_manager" sequence="15"/>
 </odoo>

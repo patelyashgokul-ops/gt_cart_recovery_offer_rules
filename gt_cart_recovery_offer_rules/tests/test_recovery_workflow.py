@@ -1,0 +1,148 @@
+from datetime import timedelta
+from odoo import fields
+from odoo.exceptions import AccessError, ValidationError
+from .common import RecoveryCase, OFFER
+
+
+class TestRecoveryWorkflow(RecoveryCase):
+    def cart(self):
+        self.customer.email = 'recovery@example.test'
+        self.product.standard_price = 150
+        self.rule.maximum_discount_percent = 15
+        cart = self.make_cart(self.line(price=200))
+        # Safe fixture only: activity cannot be forged through public ORM write.
+        self.env.cr.execute('UPDATE sale_order SET create_date = %s WHERE id = %s',
+                            [fields.Datetime.now() - timedelta(hours=3), cart.id])
+        cart.invalidate_recordset()
+        return cart
+
+    def test_positive_generation_and_idempotence(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        total = cart.amount_total
+        result = service._generate(cart)
+        self.assertTrue(result['eligible'], result)
+        self.assertEqual(result['approved_discount'], 12.5)
+        offer = self.env[OFFER].browse(result['offer_id'])
+        self.assertEqual(offer.state, 'active')
+        self.assertEqual(offer.estimated_final_margin_percent, 20)
+        self.assertEqual(cart.amount_total, total)
+        self.assertEqual(service._generate(cart)['offer_id'], offer.id)
+        self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', cart.id)]), 1)
+        self.assertFalse(cart.gt_recovery_activity_at)
+        self.assertEqual(offer.cart_fingerprint, cart._recovery_fingerprint())
+
+    def test_changed_cart_invalidated(self):
+        cart = self.cart()
+        result = self.env['gt.cart.recovery.service']._generate(cart)
+        offer = self.env[OFFER].browse(result['offer_id'])
+        snapshot = offer.estimated_cost
+        cart.order_line.product_uom_qty = 2
+        self.assertEqual(offer._revalidate()['reason_code'], 'CART_CHANGED')
+        self.assertEqual(offer.state, 'cancelled')
+        self.assertEqual(offer.estimated_cost, snapshot)
+        self.assertEqual(self.env['gt.cart.recovery.service']._generate(cart)['reason_code'],
+                         'ABANDONMENT_EPISODE_ALREADY_PROCESSED')
+
+    def test_detection_and_authorization(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        self.customer.email = False
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'EMAIL_MISSING')
+        self.customer.email = 'invalid'
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'EMAIL_INVALID')
+        self.customer.email = 'recovery@example.test'
+        cart.website_id.gt_cart_recovery_enabled = False
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'WEBSITE_DISABLED')
+        with self.assertRaises(AccessError):
+            service.with_user(self.reader)._generate(cart)
+
+    def test_expiry_and_terminal_transition(self):
+        cart = self.cart()
+        result = self.env['gt.cart.recovery.service']._generate(cart)
+        offer = self.env[OFFER].browse(result['offer_id'])
+        from freezegun import freeze_time
+        with freeze_time(offer.expires_at + timedelta(seconds=1)):
+            self.assertEqual(offer._revalidate()['reason_code'], 'OFFER_EXPIRED')
+            self.assertEqual(self.env['gt.cart.recovery.service']._generate(cart)['reason_code'],
+                             'ABANDONMENT_EPISODE_ALREADY_PROCESSED')
+        with self.assertRaises(ValidationError):
+            offer._transition('active', 'forbidden')
+    def test_recent_activity_and_nonwebsite(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s', [fields.Datetime.now(), cart.id])
+        cart.invalidate_recordset()
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'CART_NOT_ABANDONED')
+        with self.assertRaises(AccessError):
+            cart.write({'gt_recovery_episode': 'forged'})
+        cart.website_id = False
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'INVALID_CART')
+
+    def test_no_rule_and_priority_rejection(self):
+        cart = self.cart()
+        self.rule.write({'sequence': 1, 'minimum_margin_percent': 30})
+        self.make_rule(active=True, sequence=2, minimum_margin_percent=0)
+        service = self.env['gt.cart.recovery.service']
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'BELOW_MINIMUM_MARGIN')
+        self.env['gt.cart.recovery.rule'].search([('website_id', '=', self.website.id)]).active = False
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'NO_MATCHING_RULE')
+
+    def test_zero_discount_reminder_and_audit_deduplication(self):
+        cart = self.cart()
+        self.rule.write({'maximum_discount_percent': 0, 'no_discount_reminder_enabled': True})
+        service = self.env['gt.cart.recovery.service']
+        result = service._generate(cart)
+        self.assertEqual(result['reason_code'], 'NO_SAFE_DISCOUNT')
+        self.assertTrue(result['reminder_eligible'])
+        self.assertFalse(self.env[OFFER].search([('original_order_id', '=', cart.id)]))
+        events = self.env['gt.cart.recovery.event'].search([('sale_order_id', '=', cart.id)])
+        service._generate(cart)
+        self.assertEqual(self.env['gt.cart.recovery.event'].search([('sale_order_id', '=', cart.id)]), events)
+
+    def test_cost_and_rule_changes(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        offer = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        self.product.standard_price = 160
+        self.assertFalse(offer._revalidate()['eligible'])
+        self.assertEqual(offer.state, 'cancelled')
+        self.assertEqual(offer.estimated_cost, 150)
+
+    def test_disabled_rule_and_purchase(self):
+        cart = self.cart()
+        service = self.env['gt.cart.recovery.service']
+        offer = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+        self.rule.active = False
+        self.assertFalse(offer._revalidate()['eligible'])
+        self.assertEqual(offer.state, 'cancelled')
+        self.rule.active = True
+        another = self.cart()
+        offer = self.env[OFFER].browse(service._generate(another)['offer_id'])
+        another.action_confirm()
+        self.assertEqual(offer._revalidate()['reason_code'], 'PURCHASE_COMPLETED_WITHOUT_OFFER')
+        self.assertEqual(offer.state, 'cancelled')
+        self.assertFalse(offer.redeemed_at)
+        self.assertEqual(service._generate(another)['reason_code'], 'ORDER_ALREADY_CONFIRMED')
+
+    def test_manager_wizard(self):
+        cart = self.cart()
+        wizard = self.env['gt.cart.recovery.evaluate.wizard'].with_user(self.manager).create({'order_id': cart.id})
+        wizard.action_evaluate()
+        self.assertEqual(wizard.maximum_safe_discount, 12.5)
+        self.assertFalse(self.env[OFFER].search([('original_order_id', '=', cart.id)]))
+        wizard.action_generate()
+        self.assertEqual(wizard.offer_id.approved_discount, 12.5)
+        wizard.cancellation_reason = 'Customer requested cancellation'
+        wizard.action_cancel_offer()
+        self.assertEqual(wizard.offer_id.state, 'cancelled')
+        with self.assertRaises(AccessError):
+            self.env['gt.cart.recovery.evaluate.wizard'].with_user(self.reader).create({'order_id': cart.id})
+
+    def test_bounded_batch_progress(self):
+        first, second = self.cart(), self.cart()
+        service = self.env['gt.cart.recovery.service']
+        result = service._process_batch(after_id=first.id - 1, limit=1)
+        self.assertEqual(result['scanned'], 1)
+        self.assertEqual(result['next_id'], first.id)
+        self.assertEqual(service._process_batch(after_id=result['next_id'], limit=1)['next_id'], second.id)

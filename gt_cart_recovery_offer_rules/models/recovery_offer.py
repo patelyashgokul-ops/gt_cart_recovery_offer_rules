@@ -29,6 +29,10 @@ class RecoveryOffer(models.Model):
     currency_id = fields.Many2one("res.currency", required=True, readonly=True, ondelete="restrict")
     rule_currency_id = fields.Many2one("res.currency", required=True, readonly=True, ondelete="restrict")
     cart_fingerprint = fields.Char(readonly=True, groups=MANAGER)
+    latest_result = fields.Json(readonly=True, groups=MANAGER)
+    episode_key = fields.Char(readonly=True, copy=False, groups=MANAGER)
+    rule_snapshot = fields.Json(readonly=True, groups=MANAGER)
+    _one_offer_per_episode = models.UniqueIndex("(original_order_id, episode_key) WHERE episode_key IS NOT NULL")
     rate_context = fields.Json(readonly=True, groups=MANAGER)
 
     eligible_revenue = fields.Float(readonly=True, groups=MANAGER)
@@ -116,7 +120,7 @@ class RecoveryOffer(models.Model):
                 raise ValidationError(self.env._("The recovered order must match the offer website and customer."))
 
     @api.model
-    def _create_from_cart_evaluation(self, order, *, requested_discount=None):
+    def _create_from_cart_evaluation(self, order, *, requested_discount=None, selected_rule=None):
         """Store an immutable evaluation, including eligible drafts and reasons for ineligibility."""
         engine = self.env["gt.cart.recovery.margin.engine"]
         order = order.with_env(self.env)
@@ -124,7 +128,7 @@ class RecoveryOffer(models.Model):
         engine._check_actor(order)
         if engine._cart_context(order) or not order.website_id.gt_cart_recovery_enabled:
             raise ValidationError(self.env._("A managed draft website cart with an identified customer is required."))
-        result = engine._evaluate_cart(order, requested_discount=requested_discount)
+        result = engine._evaluate_cart(order, requested_discount=requested_discount, selected_rule=selected_rule)
         rule = self.env["gt.cart.recovery.rule"].browse(result.get("rule_id"))
         now = fields.Datetime.now()
         values = {
@@ -147,3 +151,80 @@ class RecoveryOffer(models.Model):
             audit._append_evaluation_event(offer, "evaluation")
             audit._append_evaluation_event(offer, "offer_created" if result["eligible"] else "ineligible")
         return offer.with_env(self.env)
+
+    def _internal_update(self, values):
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        return super(RecoveryOffer, self.sudo()).write(values)
+
+    def _transition(self, target, reason):
+        self.ensure_one()
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        self.original_order_id.flush_recordset()
+        self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE', [self.original_order_id.id])
+        self.env.cr.execute('SELECT id FROM gt_cart_recovery_offer WHERE id = %s FOR UPDATE', [self.id])
+        self.invalidate_recordset()
+        if not reason or not reason.strip():
+            raise ValidationError('A transition reason is required.')
+        allowed = {'draft': {'active', 'ineligible', 'cancelled'},
+                   'active': {'expired', 'cancelled'}}
+        if target not in allowed.get(self.state, set()):
+            raise ValidationError('Unsupported recovery offer transition.')
+        previous = self.state
+        self._internal_update({'state': target, 'exception_reason': reason,
+                               **({'cancellation_reason': reason} if target == 'cancelled' else {})})
+        from .recovery_event import RecoveryEvent
+        super(RecoveryEvent, self.env['gt.cart.recovery.event'].sudo()).create({
+            'company_id': self.company_id.id, 'website_id': self.website_id.id,
+            'offer_id': self.id, 'sale_order_id': self.original_order_id.id,
+            'event_type': {'active': 'activated', 'expired': 'expired', 'cancelled': 'cancelled',
+                           'ineligible': 'ineligible'}[target],
+            'user_id': self.env.uid, 'reason_code': reason,
+            'previous_state': previous, 'new_state': target,
+        })
+
+    def _revalidate(self):
+        self.ensure_one()
+        order = self.original_order_id
+        self.env['gt.cart.recovery.margin.engine']._check_actor(order)
+        order.flush_recordset()
+        self.env.cr.execute('SELECT id FROM sale_order WHERE id = %s FOR UPDATE', [order.id])
+        order.invalidate_recordset()
+        self.env.cr.execute('SELECT id FROM gt_cart_recovery_offer WHERE id = %s FOR UPDATE', [self.id])
+        self.invalidate_recordset()
+        service = self.env['gt.cart.recovery.service']
+        if self.state != 'active':
+            return service._result('OFFER_NOT_ACTIVE')
+        if order.state == 'sale' or order.transaction_ids.filtered(lambda t: t.state == 'done'):
+            self._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')
+            return service._result('PURCHASE_COMPLETED_WITHOUT_OFFER')
+        if self.expires_at <= fields.Datetime.now():
+            self._transition('expired', 'OFFER_EXPIRED')
+            return service._result('OFFER_EXPIRED')
+        if order._recovery_fingerprint() != self.cart_fingerprint:
+            result = service._result('CART_CHANGED')
+        else:
+            result = service._evaluate(order, prior_offer=self)
+        if result['eligible'] and result['approved_discount'] < self.approved_discount:
+            result = service._result('FINANCIAL_ELIGIBILITY_CHANGED')
+        self._internal_update({'latest_result': result})
+        self.env['gt.cart.recovery.event']._append_cart_result(order, result, self)
+        if not result['eligible']:
+            self._transition('cancelled', result['reason_code'])
+        return result
+
+    def action_revalidate(self):
+        self._revalidate()
+        return False
+
+    def action_cancel(self):
+        self.ensure_one()
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        return {'type': 'ir.actions.act_window', 'res_model': 'gt.cart.recovery.evaluate.wizard',
+                'view_mode': 'form', 'target': 'new',
+                'context': {'default_order_id': self.original_order_id.id, 'default_offer_id': self.id}}
+
+    def action_open_cart(self):
+        self.ensure_one()
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        return {'type': 'ir.actions.act_window', 'res_model': 'sale.order',
+                'res_id': self.original_order_id.id, 'view_mode': 'form'}

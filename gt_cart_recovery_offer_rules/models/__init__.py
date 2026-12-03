@@ -3,3 +3,7 @@ from . import recovery_offer
 from . import recovery_event
 from . import margin_engine
 from . import website
+
+from . import sale_order
+from . import recovery_service
+from . import recovery_wizard

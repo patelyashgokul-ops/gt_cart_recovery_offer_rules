@@ -23,8 +23,10 @@ class RecoveryEvent(models.Model):
 
     company_id = fields.Many2one("res.company", required=True, readonly=True, ondelete="restrict")
     website_id = fields.Many2one("website", required=True, readonly=True, check_company=True, ondelete="restrict")
-    offer_id = fields.Many2one("gt.cart.recovery.offer", required=True, readonly=True, check_company=True, ondelete="restrict", index=True)
+    offer_id = fields.Many2one("gt.cart.recovery.offer", readonly=True, check_company=True, ondelete="restrict", index=True)
     sale_order_id = fields.Many2one("sale.order", required=True, readonly=True, check_company=True, ondelete="restrict")
+    rule_id = fields.Many2one("gt.cart.recovery.rule", readonly=True, check_company=True, ondelete="restrict")
+    evaluation_key = fields.Char(readonly=True, groups=MANAGER)
     event_type = fields.Selection(EVENT_TYPES, required=True, readonly=True)
     event_datetime = fields.Datetime(required=True, readonly=True, default=fields.Datetime.now)
     user_id = fields.Many2one("res.users", readonly=True, ondelete="restrict")
@@ -47,8 +49,13 @@ class RecoveryEvent(models.Model):
     @api.constrains("company_id", "website_id", "offer_id", "sale_order_id")
     def _check_event_context(self):
         for event in self:
+            if (event.company_id != event.sale_order_id.company_id
+                    or event.website_id != event.sale_order_id.website_id
+                    or event.website_id.company_id != event.company_id
+                    or (event.rule_id and event.rule_id.website_id != event.website_id)):
+                raise ValidationError('The audit context must match the cart.')
             offer = event.offer_id
-            if (event.company_id != offer.company_id or event.website_id != offer.website_id
+            if offer and (event.company_id != offer.company_id or event.website_id != offer.website_id
                     or event.sale_order_id != offer.original_order_id):
                 raise ValidationError(self.env._("The recovery event must match its offer context."))
 
@@ -69,4 +76,26 @@ class RecoveryEvent(models.Model):
             "event_type": event_type, "user_id": self.env.uid,
             "new_state": offer.state if event_type != "evaluation" else False,
             "reason_code": offer.exception_reason,
+        })
+
+    def _append_cart_result(self, order, result, offer=None):
+        import hashlib
+        import json
+        self.env['gt.cart.recovery.margin.engine']._check_actor(order)
+        if not order.website_id or order.website_id.company_id != order.company_id:
+            return self.browse()
+        key = hashlib.sha256(json.dumps([order._recovery_fingerprint(),
+            order.gt_recovery_episode, result['reason_code'], result.get('rule_id'),
+            result.get('approved_discount'), offer.id if offer else None], default=str).encode()).hexdigest()
+        latest = self.search([('sale_order_id', '=', order.id), ('evaluation_key', '!=', False)], limit=1)
+        if latest.evaluation_key == key:
+            return latest
+        ctx = {k: v for k, v in self.env.context.items() if not k.startswith('default_')}
+        return super(RecoveryEvent, self.sudo().with_context(ctx)).create({
+            'company_id': order.company_id.id, 'website_id': order.website_id.id,
+            'sale_order_id': order.id, 'offer_id': offer.id if offer else False,
+            'rule_id': result.get('rule_id'), 'evaluation_key': key,
+            'event_type': 'evaluation' if result['eligible'] else 'ineligible',
+            'user_id': self.env.uid, 'reason_code': result['reason_code'],
+            'message': result.get('reason_message'),
         })
