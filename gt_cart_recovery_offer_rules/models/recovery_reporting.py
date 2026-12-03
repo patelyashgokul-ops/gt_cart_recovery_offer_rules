@@ -62,3 +62,10 @@ class ReportingEvent(models.Model):
     positive_episode = fields.Boolean(readonly=True)
     no_discount_episode = fields.Boolean(readonly=True)
 
+
+class ReportingOrder(models.Model):
+    _inherit = 'sale.order'
+
+    recovery_analytics_offer_ids = fields.One2many('gt.cart.recovery.offer', 'recovered_order_id', readonly=True)
+    recovery_analytics_event_ids = fields.One2many('gt.cart.recovery.event', 'sale_order_id', readonly=True)
+

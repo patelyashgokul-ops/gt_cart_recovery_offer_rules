@@ -1,0 +1,197 @@
+"""Authorized, bounded reporting. All financial amounts stay in order currency."""
+from datetime import datetime, time, timedelta
+import pytz
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+from .recovery_rule import MANAGER
+
+USER = 'gt_cart_recovery_offer_rules.group_recovery_user'
+OFFER = 'gt.cart.recovery.offer'
+REMINDER = 'gt.cart.recovery.reminder'
+EXCEPTION = 'gt.cart.recovery.exception'
+
+
+class RecoveryDashboard(models.AbstractModel):
+    _name = 'gt.cart.recovery.dashboard'
+    _description = 'Authorized Cart Recovery Dashboard'
+
+    def _filters(self, filters):
+        if not self.env.user.has_group(USER) or not self.env.user._is_internal():
+            raise AccessError('The recovery dashboard requires an internal Recovery User.')
+        filters = filters or {}
+        if not isinstance(filters, dict) or set(filters) - {
+                'period', 'date_start', 'date_end', 'company_id', 'website_id', 'rule_id', 'currency_id'}:
+            raise ValidationError('Unsupported dashboard filters.')
+        base = [('company_id', 'in', self.env.companies.ids)]
+        selected = {}
+        for key, model in [('company_id', 'res.company'), ('website_id', 'website'),
+                           ('rule_id', 'gt.cart.recovery.rule'), ('currency_id', 'res.currency')]:
+            value = filters.get(key)
+            if value in (None, False, ''):
+                continue
+            if type(value) is not int or value <= 0:
+                raise ValidationError('Filter identifiers must be positive integers.')
+            record = self.env[model].with_context(active_test=False).browse(value).exists()
+            if not record:
+                raise ValidationError('The selected filter record does not exist.')
+            record.check_access('read')
+            company = record if key == 'company_id' else record.company_id if key in ('website_id', 'rule_id') else False
+            if company and company not in self.env.companies:
+                raise AccessError('The selected filter is outside the active companies.')
+            selected[key] = record
+            base.append((key, '=', value))
+        website = selected.get('website_id')
+        rule = selected.get('rule_id')
+        company = selected.get('company_id')
+        if ((website and company and website.company_id != company)
+                or (rule and website and rule.website_id != website)
+                or (rule and company and rule.company_id != company)):
+            raise ValidationError('Company, website and rule filters must match.')
+        try:
+            zone = pytz.timezone(self.env.user.tz or 'UTC')
+        except pytz.UnknownTimeZoneError:
+            zone = pytz.UTC
+        today = fields.Datetime.now().replace(tzinfo=pytz.UTC).astimezone(zone).date()
+        period = filters.get('period', '30d')
+        end = today
+        if period == 'today':
+            start = today
+        elif period in ('7d', '30d'):
+            start = today - timedelta(days=int(period[:-1]) - 1)
+        elif period == 'month':
+            start = today.replace(day=1)
+        elif period == 'last_month':
+            end = today.replace(day=1) - timedelta(days=1)
+            start = end.replace(day=1)
+        elif period == 'custom':
+            try:
+                start = fields.Date.to_date(filters.get('date_start'))
+                end = fields.Date.to_date(filters.get('date_end'))
+            except (TypeError, ValueError):
+                raise ValidationError('Enter valid start and end dates.')
+            if not start or not end:
+                raise ValidationError('Both dates are required.')
+        else:
+            raise ValidationError('Unsupported reporting period.')
+        if start > end or (end - start).days > 366:
+            raise ValidationError('Select a valid date range of at most 367 days.')
+        def utc(day):
+            return zone.localize(datetime.combine(day, time.min)).astimezone(pytz.UTC).replace(tzinfo=None)
+        return base, selected, utc(start), utc(end + timedelta(days=1)), zone.zone
+
+    def _domains(self, filters):
+        base, selected, start, end, zone = self._filters(filters)
+        # Currency on events/reminders is always the related order currency.
+        def scope(currency_path='currency_id'):
+            return [(currency_path if k == 'currency_id' else k, op, v) for k, op, v in base]
+        def dates(field):
+            return [(field, '>=', start), (field, '<', end)]
+        issued = scope() + [('issued_at', '!=', False)] + dates('issued_at')
+        redeemed = [('state', '=', 'redeemed'), ('redemption_status', '=', 'redeemed'), ('recovered_order_id', '!=', False)]
+        active = scope() + [('state', '=', 'active'), ('expires_at', '>', fields.Datetime.now()),
+            ('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']),
+            ('token_revoked_at', '=', False), ('original_order_id.state', '=', 'draft'),
+            ('website_id.gt_cart_recovery_enabled', '=', True), ('rule_id.active', '=', True)]
+        events = scope('sale_order_id.currency_id') + dates('event_datetime') + [('abandonment_recorded', '=', True)]
+        reminder = scope('sale_order_id.currency_id')
+        exceptions = [(('sale_order_id.currency_id' if k == 'currency_id' else 'offer_id.rule_id' if k == 'rule_id' else k), op, v) for k, op, v in base]
+        return {
+            'offers': (OFFER, issued), 'recovered': (OFFER, scope() + redeemed + dates('redeemed_at')),
+            'cohort_redeemed': (OFFER, issued + redeemed), 'active': (OFFER, active),
+            'in_flight': (OFFER, scope() + [('state', '=', 'active'), ('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])]),
+            'expiring': (OFFER, active + [('expires_at', '<=', fields.Datetime.add(fields.Datetime.now(), hours=24))]),
+            'abandoned': ('gt.cart.recovery.event', events),
+            'eligible': ('gt.cart.recovery.event', events + [('positive_episode', '=', True)]),
+            'no_discount': ('gt.cart.recovery.event', events + [('no_discount_episode', '=', True)]),
+            'sent': (REMINDER, reminder + dates('sent_at') + [('state', '=', 'sent')]),
+            'pending': (REMINDER, reminder + [('state', 'in', ['pending', 'queued'])]),
+            'failed': (REMINDER, reminder + [('state', '=', 'failed')]),
+            'uncertain': (REMINDER, reminder + [('state', '=', 'delivery_uncertain')]),
+            'exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved')]),
+        }, (selected, start, end, zone)
+
+    @api.model
+    def get_data(self, filters=None):
+        domains, (selected, start, end, zone) = self._domains(filters)
+        manager = self.env.user.has_group(MANAGER)
+        def count(key):
+            model, domain = domains[key]
+            return self.env[model].search_count(domain)
+        counts = {key: count(key) for key in ('offers', 'active', 'in_flight', 'expiring', 'eligible',
+                                             'no_discount', 'sent', 'pending', 'failed', 'uncertain')}
+        counts['abandoned'] = self.env['gt.cart.recovery.event']._read_group(
+            domains['abandoned'][1], aggregates=['sale_order_id:count_distinct'])[0][0]
+        counts['recovered'] = self.env[OFFER]._read_group(domains['recovered'][1],
+            aggregates=['recovered_order_id:count_distinct'])[0][0]
+        counts['conversion'] = count('cohort_redeemed') / counts['offers'] * 100 if counts['offers'] else None
+        if manager:
+            counts['exceptions'] = count('exceptions')
+        financial = []
+        trend = []
+        if manager:
+            measures = ['recovered_revenue', 'recovered_cost', 'recovered_profit', 'recovered_discount', 'margin_reduction', 'fixed_cap_reduction']
+            for currency, *values in self.env[OFFER]._read_group(domains['recovered'][1] + [('financial_complete', '=', True)],
+                    ['currency_id'], [f'{name}:sum' for name in measures]):
+                row = dict(zip(measures, values), currency=currency.name, currency_id=currency.id)
+                row['weighted_margin'] = row['recovered_profit'] / row['recovered_revenue'] * 100 if row['recovered_revenue'] else None
+                financial.append(row)
+            counts['missing_snapshots'] = self.env[OFFER].search_count(domains['recovered'][1] + [('financial_complete', '=', False)])
+            granularity = 'day' if (end - start).days <= 62 else 'month'
+            for date, currency, revenue, orders in self.env[OFFER].with_context(tz=zone)._read_group(
+                    domains['recovered'][1] + [('financial_complete', '=', True)],
+                    [f'redeemed_at:{granularity}', 'currency_id'], ['recovered_revenue:sum', 'recovered_order_id:count_distinct']):
+                trend.append({'period': str(date), 'currency': currency.name, 'revenue': revenue, 'orders': orders})
+            counts['subsequently_cancelled'] = self.env[OFFER].search_count(domains['recovered'][1] + [('recovered_order_id.state', '=', 'cancel')])
+        # Independent paths from the same issue cohort, never a sequential email attribution claim.
+        funnel = {'Issued': counts['offers'], 'Applied': self.env[OFFER].search_count(domains['offers'][1] + [('applied_at', '!=', False)]),
+                  'Redeemed': count('cohort_redeemed')}
+        funnel['First reminder sent'] = self.env[REMINDER].search_count([
+            *[('offer_id.' + k, op, v) for k, op, v in domains['offers'][1]],
+            ('reminder_type', '=', 'first'), ('state', '=', 'sent')])
+        statuses = {s: n for s, n in self.env[OFFER]._read_group(domains['offers'][1], ['state'], ['__count'])}
+        # Split stored active state by expiry/reservation; categories remain disjoint.
+        cohort_active = domains['offers'][1] + [('state', '=', 'active')]
+        reserved = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])])
+        overdue = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']), ('expires_at', '<=', fields.Datetime.now())])
+        statuses['active'] = statuses.get('active', 0) - reserved - overdue
+        statuses['expired'] = statuses.get('expired', 0) + overdue
+        statuses['in_flight'] = reserved
+        options = {
+            'company_id': [{'id': c.id, 'name': c.name} for c in self.env.companies],
+            'website_id': self.env['website'].search_read([('company_id', 'in', self.env.companies.ids)], ['name'], limit=200),
+            'rule_id': self.env['gt.cart.recovery.rule'].with_context(active_test=False).search_read([], ['name'], limit=200),
+            'currency_id': self.env['res.currency'].search_read([], ['name'], limit=200),
+        }
+        health = []
+        if manager:
+            for suffix in ('detect', 'reminders', 'expire'):
+                cron = self.env.ref('gt_cart_recovery_offer_rules.cron_recovery_' + suffix).sudo()
+                health.append({'process': suffix, 'last_completed': fields.Datetime.to_string(cron.lastcall) if cron.lastcall else None,
+                    'status': 'Failed' if cron.failure_count else 'Not Yet Run' if not cron.lastcall else
+                              'Disabled' if not cron.active else 'Overdue' if cron.nextcall < fields.Datetime.now() - timedelta(minutes=30) else 'Recorded successful run',
+                    'consecutive_failures': cron.failure_count})
+        recent = self.env[OFFER].search_read(domains['recovered'][1], ['reference', 'redeemed_at', 'recovered_order_id'], limit=5, order='redeemed_at desc,id desc')
+        return {'counts': counts, 'financial': financial, 'trend': trend, 'funnel': funnel,
+                'statuses': statuses, 'health': health, 'recent': recent, 'options': options, 'manager': manager,
+                'basis': {'start_utc': str(start), 'end_utc_exclusive': str(end), 'timezone': zone,
+                    'currency': 'Separate order-currency totals; no exchange conversion.',
+                    'cohort': 'Issue-period offers, outcomes as of now; stages are independent paths.',
+                    'activity': 'Successful redemptions in period, including subsequently cancelled orders; not net of returns.',
+                    'operations': 'Current state as of refresh; active offers remain subject to checkout revalidation.',
+                    'history': 'Abandonment episode reporting begins with Phase 5 instrumentation; earlier unrecorded episodes are incomplete.'}}
+
+    @api.model
+    def get_action(self, metric, filters=None):
+        domains, _ = self._domains(filters)
+        if metric not in domains or (metric == 'exceptions' and not self.env.user.has_group(MANAGER)):
+            raise AccessError('This dashboard drill-down is not available.')
+        model, domain = domains[metric]
+        if metric in ('abandoned', 'recovered'):
+            relation = 'recovery_analytics_event_ids' if metric == 'abandoned' else 'recovery_analytics_offer_ids'
+            domain = [(relation, 'any', domain)]
+            model = 'sale.order'
+        self.env[model].check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': metric.replace('_', ' ').title(),
+                'res_model': model, 'view_mode': 'list,form', 'domain': domain,
+                'context': {'create': False}}
