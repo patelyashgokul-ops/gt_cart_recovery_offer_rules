@@ -134,6 +134,7 @@ class RecoveryService(models.AbstractModel):
         if not result['eligible']:
             self.env['gt.cart.recovery.event']._append_cart_result(order, result)
             return result
+        self.env['gt.cart.recovery.rule'].browse(result['rule_id'])._lock_recovery_configuration()
         offer = self.env['gt.cart.recovery.offer']._create_from_cart_evaluation(order, selected_rule=self.env['gt.cart.recovery.rule'].browse(result['rule_id']), current_rates=True)
         rule = offer.rule_id
         offer._internal_update({

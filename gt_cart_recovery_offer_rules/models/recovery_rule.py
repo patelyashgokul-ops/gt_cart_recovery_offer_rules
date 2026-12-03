@@ -78,6 +78,10 @@ class RecoveryRule(models.Model):
 
     def write(self, vals):
         values = self._prepare_configuration(vals)
+        if {'company_id', 'website_id'} & values.keys():
+            self.check_access('write')
+            for rule in self.sorted('id'):
+                rule._lock_recovery_configuration()
         moving = self.filtered(
             lambda rule: any(name in values and values[name] != rule[name].id
                              for name in ("company_id", "website_id"))
@@ -87,6 +91,14 @@ class RecoveryRule(models.Model):
         ) or self.env['gt.cart.recovery.reminder'].sudo().search_count([('rule_id', 'in', moving.ids)], limit=1)):
             raise ValidationError(self.env._("A rule with recovery history cannot change its website or company."))
         return super().write(values)
+
+    def _lock_recovery_configuration(self):
+        """Serialize history creation with context moves, including stale waiters."""
+        self.ensure_one()
+        self.flush_recordset()
+        self.env.cr.execute('SELECT id FROM gt_cart_recovery_rule WHERE id=%s FOR UPDATE', [self.id])
+        self.env.cr.execute('UPDATE gt_cart_recovery_rule SET write_date=write_date WHERE id=%s', [self.id])
+        self.invalidate_recordset()
 
     def copy_data(self, default=None):
         defaults = {"active": False, **(default or {})}

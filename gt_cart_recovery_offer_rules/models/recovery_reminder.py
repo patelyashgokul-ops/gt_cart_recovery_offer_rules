@@ -147,6 +147,7 @@ class RecoveryReminder(models.Model):
                 rule, snapshot, expiry = offer.rule_id, offer.rule_snapshot, offer.expires_at
             elif result and result.get('reminder_eligible'):
                 rule = self.env['gt.cart.recovery.rule'].browse(result['rule_id'])
+                rule._lock_recovery_configuration()
                 snapshot = {name: rule[name] for name in rule._numeric_fields} | {
                     'second_reminder_enabled': rule.second_reminder_enabled,
                     'no_discount_reminder_enabled': rule.no_discount_reminder_enabled}
