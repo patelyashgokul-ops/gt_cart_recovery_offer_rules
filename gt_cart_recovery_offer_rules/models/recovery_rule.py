@@ -45,6 +45,8 @@ class RecoveryRule(models.Model):
             raise AccessError(self.env._("Only cart recovery managers can configure rules."))
         if "fixed_cap_defined" in values:
             raise AccessError(self.env._("The fixed cap status is maintained by the rule."))
+        if "company_id" in values and values["company_id"] not in self.env.companies.ids:
+            raise AccessError(self.env._("The rule company is outside your active companies."))
         values = dict(values)
         for name in self._numeric_fields:
             if name not in values:
@@ -83,7 +85,6 @@ class RecoveryRule(models.Model):
         return super().write(values)
 
     def copy_data(self, default=None):
-        # Preserve an explicit cap, including zero, on copied rules.
         return super().copy_data(default={"active": False, **(default or {})})
 
     @api.constrains("company_id", "website_id", "minimum_cart_amount", "minimum_margin_percent",

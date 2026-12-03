@@ -12,6 +12,11 @@ class Website(models.Model):
     )
 
     def write(self, vals):
+        if "gt_cart_recovery_enabled" in vals and (
+            (not self.env.su and not self.env.user.has_group(MANAGER))
+            or any(website.company_id not in self.env.companies for website in self)
+        ):
+            raise AccessError(self.env._("You cannot change recovery settings for this website."))
         if "company_id" in vals:
             moving = self.filtered(lambda website: website.company_id.id != vals["company_id"])
             if moving and self.env["gt.cart.recovery.rule"].sudo().with_context(active_test=False).search_count(
@@ -29,6 +34,7 @@ class Website(models.Model):
             "gt_cart_recovery_offer_rules.action_recovery_rules"
         )
         return dict(action, domain=[("website_id", "=", self.id)], context={
+            "active_test": False,
             "default_website_id": self.id, "default_company_id": self.company_id.id,
         })
 
@@ -39,3 +45,8 @@ class ResConfigSettings(models.TransientModel):
     gt_cart_recovery_enabled = fields.Boolean(
         related="website_id.gt_cart_recovery_enabled", readonly=False, groups=MANAGER,
     )
+
+    def action_gt_recovery_rules(self):
+        self.ensure_one()
+        self.check_access("read")
+        return self.website_id.action_gt_recovery_rules()
