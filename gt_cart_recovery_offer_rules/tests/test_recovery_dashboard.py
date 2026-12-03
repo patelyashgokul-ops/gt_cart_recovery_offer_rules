@@ -5,10 +5,12 @@ from odoo import fields
 from odoo.exceptions import AccessError, ValidationError
 from .common import RecoveryCase, OFFER, ADDON
 from .test_recovery_workflow import TestRecoveryWorkflow
+from .test_redemption import TestRedemption
 
 
 class TestRecoveryDashboard(RecoveryCase):
     cart = TestRecoveryWorkflow.cart
+    transaction = TestRedemption.transaction
 
     def data(self, user=None, **filters):
         return self.env['gt.cart.recovery.dashboard'].with_user(user or self.manager).get_data(
@@ -233,3 +235,29 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertIn(('currency_id', '=', self.company.currency_id.id), action['domain'])
         with self.assertRaises(AccessError):
             wizard.with_user(self.reader).action_open()
+
+    def test_pending_payment_is_not_recovered_activity(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        self.transaction(order)
+        data = self.data()
+        self.assertEqual(data['counts']['recovered'], 0)
+        self.assertEqual(data['counts']['conversion'], 0)
+        self.assertEqual(data['counts']['active'], 0)
+        self.assertEqual(data['counts']['in_flight'], 1)
+        self.assertEqual(data['financial'], [])
+
+    def test_no_discount_is_separate_and_later_positive_qualification(self):
+        order = self.cart()
+        self.rule.write({'maximum_discount_percent': 0, 'no_discount_reminder_enabled': True})
+        service = self.env['gt.cart.recovery.service']
+        result = service._generate(order)
+        self.assertTrue(result['reminder_eligible'])
+        self.assertEqual(self.data()['counts']['no_discount'], 1)
+        self.assertEqual(self.data()['counts']['eligible'], 0)
+        self.assertEqual(self.data()['counts']['offers'], 0)
+        self.rule.maximum_discount_percent = 15
+        service._generate(order)
+        self.assertEqual(self.data()['counts']['abandoned'], 1)
+        self.assertEqual(self.data()['counts']['eligible'], 1)
+        self.assertEqual(self.data()['counts']['no_discount'], 1)

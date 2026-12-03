@@ -109,6 +109,9 @@ class RecoveryDashboard(models.AbstractModel):
             'failed': (REMINDER, reminder + [('state', '=', 'failed')]),
             'uncertain': (REMINDER, reminder + [('state', '=', 'delivery_uncertain')]),
             'exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved')]),
+            'payment_exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved'), ('category', '=', 'payment')]),
+            'margin_exceptions': (EXCEPTION, exceptions + [('state', '!=', 'resolved'), ('category', '=', 'financial')]),
+            'retry_exhausted': (REMINDER, reminder + [('state', '=', 'failed'), ('retry_exhausted', '=', True)]),
         }, (selected, start, end, zone)
 
     @api.model
@@ -129,6 +132,9 @@ class RecoveryDashboard(models.AbstractModel):
             ('episode_instrumented', '=', False), ('event_type', 'in', ['evaluation', 'ineligible', 'technical_failure'])])
         if manager:
             counts['exceptions'] = count('exceptions')
+            counts['payment_exceptions'] = count('payment_exceptions')
+            counts['margin_exceptions'] = count('margin_exceptions')
+            counts['retry_exhausted'] = count('retry_exhausted')
         financial = []
         trend = []
         if manager:
@@ -140,10 +146,12 @@ class RecoveryDashboard(models.AbstractModel):
                 financial.append(row)
             counts['missing_snapshots'] = self.env[OFFER].search_count(domains['recovered'][1] + [('financial_complete', '=', False)])
             granularity = 'day' if (end - start).days <= 62 else 'month'
-            for date, currency, revenue, orders in self.env[OFFER].with_context(tz=zone)._read_group(
+            for date, currency, revenue, orders, requested, approved, used, reduction in self.env[OFFER].with_context(tz=zone)._read_group(
                     domains['recovered'][1] + [('financial_complete', '=', True)],
-                    [f'redeemed_at:{granularity}', 'currency_id'], ['recovered_revenue:sum', 'recovered_order_id:count_distinct']):
-                trend.append({'period': str(date), 'currency': currency.name, 'currency_id': currency.id, 'revenue': revenue, 'orders': orders})
+                    [f'redeemed_at:{granularity}', 'currency_id'], ['recovered_revenue:sum', 'recovered_order_id:count_distinct',
+                        'requested_discount:sum', 'approved_discount:sum', 'recovered_discount:sum', 'margin_reduction:sum']):
+                trend.append({'period': str(date), 'currency': currency.name, 'currency_id': currency.id,
+                    'revenue': revenue, 'orders': orders, 'requested': requested, 'approved': approved, 'used': used, 'margin_reduction': reduction})
             counts['subsequently_cancelled'] = self.env[OFFER].search_count(domains['recovered'][1] + [('recovered_order_state', '=', 'cancel')])
         # Independent paths from the same issue cohort, never a sequential email attribution claim.
         funnel = {'Issued': counts['offers'], 'Applied': self.env[OFFER].search_count(domains['offers'][1] + [('applied_at', '!=', False)]),

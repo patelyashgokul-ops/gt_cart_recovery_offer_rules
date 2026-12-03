@@ -18,6 +18,8 @@ export class RecoveryDashboard extends Component {
             sent: "Reminders sent", exceptions: "Open exceptions", pending: "Pending reminders",
             failed: "Failed reminders", uncertain: "Uncertain mail outcomes", expiring: "Expiring within 24 hours",
             in_flight: "Protected payment / reconciliation", no_discount: "No-discount episodes",
+            payment_exceptions: "Payment review exceptions", margin_exceptions: "Margin protection exceptions",
+            retry_exhausted: "Retry-exhausted reminders",
         };
         this.filterLabels = { company_id: "Company", website_id: "Website", rule_id: "Recovery rule", currency_id: "Currency" };
         onWillStart(() => this.refresh());
@@ -60,6 +62,11 @@ export class RecoveryDashboard extends Component {
         const currencyId = this.state.data.financial.find((row) => row.currency === currency)?.currency_id
             || this.state.data.options.currency_id.find((row) => row.name === currency)?.id;
         return `${formatMonetary(value, { currencyId })} (${currency})`;
+    }
+
+    revenueWidth(point) {
+        const maximum = Math.max(0, ...this.state.data.trend.filter((row) => row.currency === point.currency).map((row) => row.revenue));
+        return `${maximum ? point.revenue / maximum * 100 : 0}%`;
     }
 
     get cards() {
