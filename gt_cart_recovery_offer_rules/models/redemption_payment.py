@@ -9,6 +9,23 @@ from .recovery_rule import MANAGER
 class RedemptionPayment(models.Model):
     _inherit = 'payment.transaction'
 
+    def _get_processing_values(self):
+        self.ensure_one()
+        if self._recovery_reservation():
+            # Odoo provider preparation may perform HTTP within this transaction.
+            # Only the inspected local/offline implementation is supported until
+            # a separate committed reservation/processing request is implemented.
+            if self.provider_code not in ('custom', 'none') or self.operation == 'online_token':
+                raise ValidationError('Online payment for this recovery offer is temporarily unavailable. Please contact the store.')
+            if not self._recovery_sync():
+                raise ValidationError(MESSAGE)
+        return super()._get_processing_values()
+
+    def _charge_with_token(self):
+        if any(tx._recovery_reservation() for tx in self):
+            raise ValidationError('Saved payment methods are unavailable for this recovery offer.')
+        return super()._charge_with_token()
+
     def _recovery_reservation(self):
         self.ensure_one()
         return self.env['gt.cart.recovery.reservation'].sudo().search([('transaction_id', '=', self.id)], limit=1)
@@ -88,8 +105,12 @@ class RedemptionPayment(models.Model):
             if fields.Datetime.now() > offer.expires_at:
                 offer._audit_redemption('late_payment', 'AUTHORIZED_BEFORE_EXPIRY', once=True)
             # Fresh costs/limits are advisory for an already authorized amount.
-            current = self.env['gt.cart.recovery.margin.engine'].sudo()._evaluate_cart(
-                order.sudo(), prior_offer=offer, selected_rule=offer.rule_id, current_rates=True)
+            engine = self.env['gt.cart.recovery.margin.engine'].sudo()
+            amounts = engine._cart_amounts(order.sudo(), rate_date=fields.Date.today())
+            current = (engine._calculate(amounts['revenue'], amounts['cost'],
+                max(offer.minimum_margin_percent, offer.rule_id.minimum_margin_percent), snapshot['discount'],
+                min(offer.maximum_discount_percent, offer.rule_id.maximum_discount_percent),
+                order.currency_id.rounding) if 'reason_code' not in amounts else amounts)
             if not current['eligible'] or current['approved_discount'] < snapshot['discount']:
                 offer._internal_update({'margin_review_required': True})
                 offer._audit_redemption('margin_exception', 'POST_AUTHORIZATION_MARGIN_REVIEW', once=True)

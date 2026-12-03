@@ -69,6 +69,12 @@ class RedemptionOrder(models.Model):
     def _get_program_domain(self):
         return super()._get_program_domain() + [('gt_recovery_managed', '=', False)]
 
+    def _get_applied_coupon_codes(self):
+        if self._recovery_offer():
+            # Standard GA4 tracking must not receive the private managed code.
+            return ''
+        return super()._get_applied_coupon_codes()
+
     def _get_claimable_rewards(self, *args, **kwargs):
         if len(self) == 1 and self._recovery_offer():
             return {}

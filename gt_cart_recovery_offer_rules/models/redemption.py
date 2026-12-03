@@ -205,6 +205,7 @@ class RedemptionOffer(models.Model):
                 'order_id': order.id, 'customer_id': order.partner_id.id,
                 'website_id': order.website_id.id, 'company_id': order.company_id.id,
                 'fingerprint': order._recovery_fingerprint(), 'reward_signature': self._reward_signature(),
+                'issued_expires_at': fields.Datetime.to_string(self.expires_at),
                 'validated_at': fields.Datetime.to_string(fields.Datetime.now())}
 
     def _apply_redemption(self):

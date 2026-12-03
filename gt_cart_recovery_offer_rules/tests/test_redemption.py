@@ -364,3 +364,34 @@ class TestRedemption(RecoveryCase):
                 self.assertTrue(offer._apply_redemption())
                 self.assertEqual(offer.actual_discount, offer.approved_discount)
                 self.assertGreaterEqual(offer.application_snapshot['margin'], 20)
+
+    def test_expiry_blocks_new_transaction_after_failed_attempt(self):
+        order, offer = self.applied()
+        tx = self.transaction(order)
+        self.set_transaction_state(tx, 'error')
+        tx._recovery_sync()
+        self.expire(offer)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.transaction(order, reference='EXPIRED-RETRY')
+        self.assertFalse(offer.redeemed_at)
+
+    def test_synchronous_gateway_and_token_flows_fail_closed(self):
+        order, offer = self.applied()
+        tx = self.transaction(order)
+        with self.assertRaises(ValidationError):
+            tx._charge_with_token()
+        # Provider-neutral fixture, no external gateway request is made.
+        self.env.cr.execute("UPDATE payment_provider SET code = 'unsupported_gateway' WHERE id = %s", [tx.provider_id.id])
+        tx.provider_id.invalidate_recordset()
+        tx.invalidate_recordset()
+        with self.assertRaises(ValidationError):
+            tx._get_processing_values()
+
+    def test_recovery_url_log_redaction(self):
+        import logging
+        from ..controllers.log_redaction import RecoveryURLFilter
+        record = logging.LogRecord('werkzeug', logging.INFO, '', 1,
+            'GET /shop/cart/recovery/%s?access_token=%s HTTP/1.1', ('a' * 43, 'cart-secret'), None)
+        self.assertTrue(RecoveryURLFilter().filter(record))
+        self.assertNotIn('a' * 43, record.getMessage())
+        self.assertNotIn('cart-secret', record.getMessage())
