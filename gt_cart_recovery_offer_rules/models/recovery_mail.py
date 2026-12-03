@@ -1,0 +1,130 @@
+"""Native queue owns SMTP processing; recovery owns safe connection-failure retries.
+
+The claim transaction commits BEFORE native SMTP. A crash after claim leaves an
+uncertain outcome and cannot cause automatic resubmission. Business locks never
+span network I/O. There is intentionally no exactly-once SMTP delivery claim.
+"""
+from odoo import api, fields, models, SUPERUSER_ID
+from odoo.exceptions import AccessError, UserError
+
+MAIL_KEY = '_gt_recovery_mail_internal'
+MAIL_CAPABILITY = object()
+HANDOFF_KEY = '_gt_recovery_mail_handoff'
+
+
+def mail_internal(records):
+    return records.with_context(**{MAIL_KEY: MAIL_CAPABILITY})
+
+
+def authorized(env):
+    return env.context.get(MAIL_KEY) is MAIL_CAPABILITY
+
+
+def dispatch_recovery_mail(registry, mail_id, company_id):
+    """Scheduler boundary only. Separate durable claim and native transport txns."""
+    context = {'allowed_company_ids': [company_id], MAIL_KEY: MAIL_CAPABILITY}
+    with registry.cursor() as cr:
+        env = api.Environment(cr, SUPERUSER_ID, context)
+        mail = env['mail.mail'].browse(mail_id).exists()
+        if not mail or not mail._recovery_claim():
+            cr.commit()
+            return
+        cr.commit()
+    # A failure/rollback here deliberately leaves the durable uncertain claim.
+    with registry.cursor() as cr:
+        env = api.Environment(cr, SUPERUSER_ID, dict(context, **{HANDOFF_KEY: MAIL_CAPABILITY}))
+        mail = env['mail.mail'].browse(mail_id).exists()
+        if mail:
+            super(RecoveryMail, mail).send(auto_commit=False, raise_exception=False)
+        cr.commit()
+
+
+class RecoveryMail(models.Model):
+    _inherit = 'mail.mail'
+
+    gt_recovery_reminder_id = fields.Many2one('gt.cart.recovery.reminder', readonly=True, ondelete='restrict', index=True,
+                                              groups='base.group_system')
+    _one_mail_per_reminder = models.UniqueIndex('(gt_recovery_reminder_id) WHERE gt_recovery_reminder_id IS NOT NULL')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        if not authorized(self.env) and any(v.get('gt_recovery_reminder_id') for v in vals_list):
+            raise AccessError('Recovery mail can only be created by reminder processing.')
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if not authorized(self.env) and (vals.get('gt_recovery_reminder_id') or self.sudo().filtered('gt_recovery_reminder_id')):
+            raise AccessError('Recovery mail payload and outcome are protected.')
+        return super().write(vals)
+
+    def unlink(self):
+        if not authorized(self.env) and self.sudo().filtered('gt_recovery_reminder_id'):
+            raise AccessError('Recovery mail payload is managed internally.')
+        return super().unlink()
+
+    def _recovery_claim(self):
+        self.ensure_one()
+        reminder = self.gt_recovery_reminder_id
+        if not reminder:
+            return False
+        reminder._lock()
+        self.invalidate_recordset()
+        if reminder.state != 'queued' or reminder.mail_id != self or self.state != 'outgoing':
+            return False
+        reason = reminder._eligibility()
+        if not reason and reminder.offer_id and not reminder.offer_id._email_digest_exists(reminder.reminder_type):
+            reason = 'CREDENTIAL_REVOKED'
+        if reason:
+            if reason == 'DEFER_PAYMENT':
+                mail_internal(self).write({'scheduled_date': fields.Datetime.add(fields.Datetime.now(), minutes=5)})
+                reminder._event(reason)
+            else:
+                reminder._suppress(reason)
+            return False
+        reminder._update({'state': 'delivery_uncertain', 'handoff_at': fields.Datetime.now(),
+                          'attempt_count': reminder.attempt_count + 1, 'failure_reason_code': 'HANDOFF_CLAIMED'})
+        reminder._event('HANDOFF_%s' % reminder.attempt_count)
+        return True
+
+    def send(self, auto_commit=False, raise_exception=False, post_send_callback=None):
+        recovery = self.sudo().filtered('gt_recovery_reminder_id')
+        ordinary = self - recovery
+        result = super(RecoveryMail, ordinary).send(auto_commit=auto_commit, raise_exception=raise_exception,
+                                                   post_send_callback=post_send_callback) if ordinary else True
+        if recovery:
+            if not auto_commit:
+                raise UserError('Recovery messages are processed only by the standard scheduled mail queue.')
+            for mail in recovery:
+                dispatch_recovery_mail(self.env.registry, mail.id, mail.gt_recovery_reminder_id.company_id.id)
+                if post_send_callback:
+                    post_send_callback(mail.ids)
+        return result
+
+    def _send(self, *args, **kwargs):
+        recovery = self.sudo().filtered('gt_recovery_reminder_id')
+        if recovery and self.env.context.get(HANDOFF_KEY) is not MAIL_CAPABILITY:
+            raise AccessError('Recovery transport requires a durable handoff claim.')
+        return super()._send(*args, **kwargs)
+
+    def _postprocess_sent_message(self, success_pids, success_emails, failure_reason=False, failure_type=None):
+        for mail in self:
+            reminder = mail.gt_recovery_reminder_id
+            if reminder:
+                reminder._outcome(mail, failure_type)
+        # Preserve business result before native auto-delete removes the payload.
+        return super()._postprocess_sent_message(success_pids, success_emails, failure_reason, failure_type)
+
+
+class RecoveryTemplate(models.Model):
+    _inherit = 'mail.template'
+
+    def send_mail_batch(self, res_ids, **kwargs):
+        if self.model == 'gt.cart.recovery.reminder' and not authorized(self.env):
+            raise AccessError('Recovery templates require reminder authorization.')
+        if self.model == 'sale.order':
+            native = self.env.ref('website_sale.mail_template_sale_cart_recovery', raise_if_not_found=False)
+            websites = self.env['website'].sudo().search([('gt_recovery_automation_enabled', '=', True)])
+            if self == native or self.id in websites.cart_recovery_mail_template_id.ids:
+                orders = self.env['sale.order'].browse(res_ids)
+                orders._recovery_native_guard()
+        return super().send_mail_batch(res_ids, **kwargs)
