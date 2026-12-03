@@ -132,7 +132,8 @@ class RecoveryDashboard(models.AbstractModel):
         return {
             'offers': (OFFER, issued), 'recovered': (OFFER, scope() + redeemed + dates('redeemed_at')),
             'cohort_redeemed': (OFFER, issued + redeemed), 'active': (OFFER, active),
-            'in_flight': (OFFER, scope() + [('state', '=', 'active'), ('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])]),
+            'in_flight': (OFFER, scope() + ['|', ('redemption_status', '=', 'exception'), '&',
+                ('state', '=', 'active'), ('redemption_status', 'in', ['pending', 'authorized', 'completed'])]),
             'expiring': (OFFER, active + [('expires_at', '<=', fields.Datetime.to_string(fields.Datetime.add(fields.Datetime.now(), hours=24)))]),
             'abandoned': ('gt.cart.recovery.event', events + [('abandonment_recorded', '=', True)]),
             'eligible': ('gt.cart.recovery.event', events + [('positive_episode', '=', True)]),
@@ -194,13 +195,18 @@ class RecoveryDashboard(models.AbstractModel):
             *[('offer_id.' + k, op, v) for k, op, v in domains['offers'][1]],
             ('reminder_type', '=', 'first'), ('state', '=', 'sent')])
         statuses = {s: n for s, n in self.env[OFFER]._read_group(domains['offers'][1], ['state'], ['__count'])}
+        reconciliation_count = 0
+        for state, count_exceptions in self.env[OFFER]._read_group(
+                domains['offers'][1] + [('redemption_status', '=', 'exception')], ['state'], ['__count']):
+            statuses[state] = statuses.get(state, 0) - count_exceptions
+            reconciliation_count += count_exceptions
         # Split stored active state by expiry/reservation; categories remain disjoint.
         cohort_active = domains['offers'][1] + [('state', '=', 'active')]
-        reserved = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])])
+        reserved = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'in', ['pending', 'authorized', 'completed'])])
         overdue = self.env[OFFER].search_count(cohort_active + [('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']), ('expires_at', '<=', fields.Datetime.now())])
         statuses['active'] = statuses.get('active', 0) - reserved - overdue
         statuses['expired'] = statuses.get('expired', 0) + overdue
-        statuses['in_flight'] = reserved
+        statuses['in_flight'] = reserved + reconciliation_count
         comparisons = {}
         for dimension in ('website_id', 'issued_rule_name'):
             grouping = ['website_id'] if dimension == 'website_id' else ['rule_id', 'issued_rule_name']

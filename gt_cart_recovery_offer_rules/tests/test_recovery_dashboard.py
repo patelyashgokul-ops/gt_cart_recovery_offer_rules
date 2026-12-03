@@ -357,3 +357,18 @@ class TestRecoveryDashboard(RecoveryCase):
         desk.init()
         self.assertEqual(desk.search([('offer_id', '=', offer.id)]), case)
         self.assertEqual(case.state, 'resolved')
+
+    def test_reconciliation_is_excluded_and_statuses_are_exclusive(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        order.with_user(self.manager).action_confirm()
+        offer._internal_update({'redemption_status': 'exception'})
+        offer._audit_redemption('payment_exception', 'PAYMENT_RECONCILIATION_EXCEPTION')
+        data = self.data()
+        self.assertEqual(data['counts']['recovered'], 0)
+        self.assertEqual(data['counts']['conversion'], 0)
+        self.assertEqual(data['counts']['in_flight'], 1)
+        self.assertEqual(data['financial'], [])
+        self.assertEqual(data['statuses']['redeemed'], 0)
+        self.assertEqual(data['statuses']['in_flight'], 1)
+        self.assertEqual(sum(data['statuses'].values()), 1)
