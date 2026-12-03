@@ -122,6 +122,7 @@ class PreparationReservation(models.Model):
             raise ValidationError(MESSAGE)
         if tx.provider_code not in SUPPORTED_PROVIDERS or tx.operation not in ('online_direct', 'online_redirect') or tx.tokenize:
             raise ValidationError('This payment method is not supported for this recovery offer.')
+        tx._recovery_check_provider()
         key = secrets.token_hex(32)  # Internal correlation key, never a website credential.
         self._preparation_write({'preparation_state': 'started', 'preparation_key': key,
                                  'initiated_at': fields.Datetime.now()})

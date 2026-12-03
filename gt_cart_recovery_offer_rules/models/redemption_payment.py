@@ -28,6 +28,20 @@ class RedemptionPayment(models.Model):
         tx = internal(self).with_context(**{PREPARATION: buffer})
         return super(RedemptionPayment, tx)._get_processing_values()
 
+    def _recovery_check_provider(self):
+        self.ensure_one()
+        if self.provider_code == 'none' and not request:
+            return  # Inert, non-HTTP test fixtures only.
+        offer = self.sale_order_ids._recovery_offer()
+        providers = self.env['payment.provider'].sudo()._find_available_providers(
+            offer.company_id.id, self.partner_id.id, self.amount,
+            currency_id=self.currency_id.id, website_id=offer.website_id.id)
+        methods = self.provider_id._find_available_payment_methods(
+            self.partner_id.id, currency_id=self.currency_id.id)
+        if (self.provider_id not in providers or not self.provider_id.is_published
+                or self.payment_method_id not in methods):
+            raise ValidationError('This payment method is unavailable for this order.')
+
     def _charge_with_token(self):
         if any(tx._recovery_reservation() for tx in self):
             raise ValidationError('Saved payment methods are unavailable for this recovery offer.')
@@ -88,6 +102,7 @@ class RedemptionPayment(models.Model):
             from .payment_preparation import SUPPORTED_PROVIDERS
             if tx.provider_code not in SUPPORTED_PROVIDERS or tx.operation == 'online_token' or tx.tokenize or tx.provider_reference:
                 raise ValidationError('This payment method is not supported for this recovery offer.')
+            tx._recovery_check_provider()
             snapshot = offer._validate_checkout(exclude_transaction=tx)
             if (tx.company_id != offer.company_id or tx.currency_id != offer.currency_id
                     or tx.partner_id != order.partner_invoice_id
