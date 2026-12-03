@@ -611,26 +611,33 @@ class TestRecoveryAutomation(RecoveryCase):
         sites = [self.website, self.make_website(self.company), self.make_website(company_b)]
         self.env.user.company_ids |= company_b
         for index, website in enumerate(sites):
+            website.name = ('Phase 4 Store A1', 'Phase 4 Store A2', 'Phase 4 Store B1')[index]
             website.domain = 'https://store-%s.example.test' % index
             if website != self.website:
                 with freeze_time(fields.Datetime.now() - timedelta(hours=4)):
                     website.write({'gt_recovery_automation_enabled': True, 'gt_recovery_email_enabled': True})
-                self.make_rule(website, active=True, maximum_discount_percent=10 + index)
+                self.make_rule(website, active=True, maximum_discount_percent=2 + index)
                 self.product.with_company(website.company_id).standard_price = 150
-                self.env['gt.cart.recovery.consent'].with_company(website.company_id).create({
-                    'website_id': website.id, 'company_id': website.company_id.id, 'partner_id': self.customer.id,
-                    'email': self.customer.email, 'allowed': True, 'evidence': 'Explicit isolated website permission'})
-            order = self.make_cart(self.line(price=200), website=website)
+            recipient = self.env['res.partner'].create({'name': 'Phase 4 Recipient %s' % index,
+                                                        'email': 'phase4-recipient%s@example.test' % index})
+            self.env['gt.cart.recovery.consent'].with_company(website.company_id).create({
+                'website_id': website.id, 'company_id': website.company_id.id, 'partner_id': recipient.id,
+                'email': recipient.email, 'allowed': True, 'evidence': 'Explicit isolated website permission'})
+            order = self.make_cart(self.line(price=200), website=website, partner_id=recipient.id)
             self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at=%s WHERE id=%s', [fields.Datetime.now() - timedelta(hours=3), order.id])
             order.invalidate_recordset()
             scoped = self.env['gt.cart.recovery.service'].with_company(website.company_id)
             result = scoped._generate(order)
             offer = self.env[OFFER].browse(result['offer_id'])
+            self.assertEqual(offer.approved_discount, (12.5, 6, 8)[index])
             reminder = self.env[REMINDER].with_company(website.company_id)._schedule(order, offer=offer)
             reminder._queue()
             mail = reminder.mail_id
             self.assertIn(website.domain + '/shop/cart/recovery/', mail.body_html)
             self.assertIn(website.name, mail.body_html)
+            self.assertIn(recipient.name, mail.body_html)
+            self.assertEqual(mail.email_to, recipient.email)
+            self.assertIn(('%0.2f' % offer.approved_discount), mail.body_html)
             self.assertIn(website.company_id.email, mail.email_from)
             self.assertIn(order.currency_id.symbol, mail.body_html)
             self.assertEqual(mail.record_alias_domain_id, website.company_id.alias_domain_id)
