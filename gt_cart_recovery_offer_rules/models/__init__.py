@@ -7,3 +7,7 @@ from . import website
 from . import sale_order
 from . import recovery_service
 from . import recovery_wizard
+from . import redemption
+from . import recovery_loyalty
+from . import redemption_order
+from . import redemption_payment

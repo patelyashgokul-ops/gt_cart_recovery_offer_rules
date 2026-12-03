@@ -84,7 +84,7 @@ class RecoveryService(models.AbstractModel):
             _, multiplier, _ = engine._rate_context(order.with_company(order.company_id), rate_date=fields.Date.today())
         except (ValueError, ArithmeticError, KeyError):
             return self._result('CURRENCY_CONVERSION_FAILED')
-        revenue = sum(order.order_line.filtered(lambda l: l.product_id and not l.display_type and not l.is_delivery and not l.is_downpayment).mapped('price_subtotal'))
+        revenue = sum((order.order_line - order._recovery_managed_lines()).filtered(lambda l: l.product_id and not l.display_type and not l.is_delivery and not l.is_downpayment).mapped('price_subtotal'))
         matching = rules.filtered(lambda r: _number(revenue) >= _number(r.minimum_cart_amount) * multiplier)
         # Abandonment is an issuance condition. A shopper returning to an issued
         # offer must not lose it solely because that interaction is recent.

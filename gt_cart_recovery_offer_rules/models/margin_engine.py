@@ -168,8 +168,8 @@ class RecoveryMarginEngine(models.AbstractModel):
 
     @api.model
     def _cart_amounts(self, order, rate_date=None):
-        lines = order.order_line
-        if (order.applied_coupon_ids or order.code_enabled_rule_ids or order.coupon_point_ids
+        lines = order.order_line - order._recovery_managed_lines()
+        if ((order.applied_coupon_ids - order._recovery_offer().managed_coupon_id) or order.code_enabled_rule_ids or order.coupon_point_ids
                 or lines.filtered(lambda line: line.is_reward_line or line.coupon_id or line._is_discount_line())):
             return self._result("existing_promotion", self.env._("The cart already has a coupon, reward or order-level discount."))
         products = lines.filtered(

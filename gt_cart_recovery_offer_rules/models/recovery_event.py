@@ -6,6 +6,15 @@ from .recovery_rule import MANAGER
 
 
 EVENT_TYPES = [
+    ('credential_issued', 'Credential issued'), ('credential_revoked', 'Credential revoked'),
+    ('page_accessed', 'Authorized page accessed'), ('application_attempted', 'Application attempted'),
+    ('offer_applied', 'Offer applied'), ('duplicate_application', 'Duplicate application prevented'),
+    ('checkout_validated', 'Checkout validated'), ('checkout_rejected', 'Checkout rejected'),
+    ('payment_associated', 'Payment associated'), ('payment_pending', 'Payment pending'),
+    ('payment_authorized', 'Payment authorized'), ('payment_done', 'Payment completed'),
+    ('payment_failed', 'Payment failed'), ('payment_exception', 'Payment reconciliation exception'),
+    ('late_payment', 'Late payment completion'), ('margin_exception', 'Post-authorization margin review'),
+    ('reward_removed', 'Managed reward removed'),
     ("technical_failure", "Technical Processing Failure"),
     ("evaluation", "Evaluation"), ("ineligible", "Ineligible"), ("offer_created", "Offer Created"),
     ("activated", "Activated"), ("reminder_queued", "Reminder Queued"), ("reminder_sent", "Reminder Sent"),

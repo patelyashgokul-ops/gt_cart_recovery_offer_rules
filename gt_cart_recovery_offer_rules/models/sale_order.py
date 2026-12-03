@@ -75,9 +75,9 @@ class SaleOrder(models.Model):
                   line.reward_id.id, line.coupon_id.id,
                   [[tax.id, tax.amount, tax.amount_type, tax.price_include, tax.sequence,
                     tax.include_base_amount, sorted(tax.children_tax_ids.ids)]
-                   for tax in line.tax_ids.sorted('id')]] for line in self.order_line.sorted('id')]
+                   for tax in line.tax_ids.sorted('id')]] for line in (self.order_line - self._recovery_managed_lines()).sorted('id')]
         payload = [self.company_id.id, self.website_id.id, self.partner_id.id,
                    self.currency_id.id, self.pricelist_id.id, self.fiscal_position_id.id,
-                   sorted(self.applied_coupon_ids.ids), sorted(self.code_enabled_rule_ids.ids),
+                   sorted((self.applied_coupon_ids - self._recovery_offer().managed_coupon_id).ids), sorted(self.code_enabled_rule_ids.ids),
                    sorted(self.coupon_point_ids.ids), lines]
         return hashlib.sha256(json.dumps(payload, separators=(',', ':'), allow_nan=False).encode()).hexdigest()

@@ -1,0 +1,119 @@
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
+from odoo.http import request
+
+from .redemption import RecoveryReservation, MESSAGE
+from .recovery_rule import MANAGER
+
+
+class RedemptionPayment(models.Model):
+    _inherit = 'payment.transaction'
+
+    def _recovery_reservation(self):
+        self.ensure_one()
+        return self.env['gt.cart.recovery.reservation'].sudo().search([('transaction_id', '=', self.id)], limit=1)
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Resolve actual M2M commands with the ORM, then validate before any provider
+        # processing. Creation itself performs no external payment request.
+        transactions = super().create(vals_list)
+        for tx in transactions:
+            managed = tx.sale_order_ids.filtered(lambda order: order._recovery_offer())
+            if not managed:
+                continue
+            if len(tx.sale_order_ids) != 1 or tx.operation in ('refund', 'validation'):
+                raise ValidationError(MESSAGE)
+            order = managed
+            offer = order._recovery_offer()
+            if request and request.session:
+                grant = request.session.get('gt_recovery_grant') or {}
+                if (grant.get('offer_id') != offer.id or grant.get('digest') != offer._credential_digest()
+                        or request.env.website != offer.website_id
+                        or not request.env.user._is_public() and request.env.user.partner_id != offer.customer_id):
+                    raise AccessError(MESSAGE)
+            elif not (self.env.su or self.env.user.has_group(MANAGER)):
+                raise AccessError(MESSAGE)
+            snapshot = offer._validate_checkout()
+            if (tx.company_id != offer.company_id or tx.currency_id != offer.currency_id
+                    or tx.partner_id != order.partner_invoice_id
+                    or tx.currency_id.compare_amounts(tx.amount, snapshot['order_total']) != 0):
+                raise ValidationError('The cart has changed. Please review the final order total.')
+            reservations = self.env['gt.cart.recovery.reservation'].sudo()
+            super(RecoveryReservation, reservations).create({
+                'offer_id': offer.id, 'order_id': order.id, 'transaction_id': tx.id,
+                'company_id': offer.company_id.id, 'website_id': offer.website_id.id,
+                'currency_id': offer.currency_id.id, 'amount': tx.amount,
+                'snapshot': snapshot, 'validated_at': fields.Datetime.now(), 'state': 'pending',
+            })
+            offer._internal_update({'redemption_status': 'pending'})
+            offer._audit_redemption('payment_associated', 'PAYMENT_ASSOCIATED_%s' % tx.id, once=True)
+        return transactions
+
+    def _recovery_sync(self):
+        self.ensure_one()
+        reservation = self._recovery_reservation()
+        if not reservation:
+            # A managed line without its protected association is never valid.
+            return not self.sale_order_ids.filtered(lambda order: order._recovery_offer())
+        offer, order = reservation.offer_id, reservation.order_id
+        offer._lock_redemption()
+        self.env.cr.execute('SELECT id FROM gt_cart_recovery_reservation WHERE id = %s FOR UPDATE', [reservation.id])
+        reservation.invalidate_recordset()
+        self.invalidate_recordset()
+        if reservation.state == 'exception':
+            return False
+        snapshot = reservation.snapshot
+        mismatch = (self.sale_order_ids != order or self.currency_id != reservation.currency_id
+                    or self.company_id != reservation.company_id or self.partner_id != order.partner_invoice_id
+                    or self.currency_id.compare_amounts(self.amount, reservation.amount)
+                    or order.currency_id != reservation.currency_id
+                    or order.company_id != reservation.company_id or order.website_id != reservation.website_id
+                    or order.partner_id != offer.customer_id
+                    or order.currency_id.compare_amounts(order.amount_total, reservation.amount)
+                    or order._recovery_fingerprint() != snapshot['fingerprint']
+                    or offer._reward_signature() != snapshot['reward_signature'])
+        if mismatch:
+            reservation._set_state('exception')
+            offer._internal_update({'redemption_status': 'exception', 'exception_reason': 'PAYMENT_RECONCILIATION_EXCEPTION'})
+            offer._audit_redemption('payment_exception', 'PAYMENT_RECONCILIATION_EXCEPTION', once=True)
+            return False
+        state = {'draft': 'pending', 'pending': 'pending', 'authorized': 'authorized',
+                 'done': 'done', 'error': 'failed', 'cancel': 'failed'}.get(self.state, 'exception')
+        if state != reservation.state:
+            reservation._set_state(state)
+            offer._audit_redemption('payment_' + ('exception' if state == 'exception' else state),
+                                    'TRANSACTION_%s_%s' % (self.id, state.upper()), once=True)
+        if self.state in ('authorized', 'done'):
+            if fields.Datetime.now() > offer.expires_at:
+                offer._audit_redemption('late_payment', 'AUTHORIZED_BEFORE_EXPIRY', once=True)
+            # Fresh costs/limits are advisory for an already authorized amount.
+            current = self.env['gt.cart.recovery.margin.engine'].sudo()._evaluate_cart(
+                order.sudo(), prior_offer=offer, selected_rule=offer.rule_id, current_rates=True)
+            if not current['eligible'] or current['approved_discount'] < snapshot['discount']:
+                offer._internal_update({'margin_review_required': True})
+                offer._audit_redemption('margin_exception', 'POST_AUTHORIZATION_MARGIN_REVIEW', once=True)
+        if offer.state != 'redeemed':
+            offer._internal_update({'redemption_status': {'pending': 'pending', 'authorized': 'authorized',
+                'done': 'completed', 'failed': 'applied', 'exception': 'exception'}[state]})
+        return state != 'exception'
+
+    def _process(self, payment_data):
+        # Odoo validates provider signatures before queueing data and validates
+        # the provider amount inside _process. Keep that standard evidence intact.
+        result = super()._process(payment_data)
+        if self._recovery_reservation():
+            self._recovery_sync()
+        return result
+
+    def _post_process(self):
+        safe = self.browse()
+        for tx in self:
+            if tx._recovery_sync():
+                safe |= tx
+        if safe:
+            return super(RedemptionPayment, safe)._post_process()
+
+    def _check_amount_and_confirm_order(self):
+        safe = self.filtered(lambda tx: tx._recovery_sync())
+        return super(RedemptionPayment, safe)._check_amount_and_confirm_order()

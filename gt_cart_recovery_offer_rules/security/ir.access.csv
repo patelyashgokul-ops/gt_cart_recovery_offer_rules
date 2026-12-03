@@ -7,3 +7,5 @@ recovery_rule_company_rule,Recovery Rule Active Companies,gt.cart.recovery.rule,
 recovery_offer_company_rule,Recovery Offer Active Companies,gt.cart.recovery.offer,,crud,"[('company_id', 'in', company_ids)]"
 recovery_event_company_rule,Recovery Event Active Companies,gt.cart.recovery.event,,crud,"[('company_id', 'in', company_ids)]"
 access_recovery_evaluate_manager,Recovery Evaluation Manager,gt.cart.recovery.evaluate.wizard,gt_cart_recovery_offer_rules.group_recovery_manager,crud,
+access_recovery_reservation_manager,Recovery Payment Reservation Manager,gt.cart.recovery.reservation,gt_cart_recovery_offer_rules.group_recovery_manager,r,
+recovery_reservation_company_rule,Recovery Payment Active Companies,gt.cart.recovery.reservation,,crud,"[('company_id', 'in', company_ids)]"
