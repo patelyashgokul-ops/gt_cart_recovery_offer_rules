@@ -1,0 +1,22 @@
+{
+    "name": "Cart Recovery Offer Rules",
+    "summary": "Protect estimated product margins on cart recovery discounts",
+    "version": "20.0.1.0.0",
+    "category": "Website/eCommerce",
+    "author": "Golok Technology",
+    "support": "patelyash.gokul@gmail.com",
+    "license": "OPL-1",
+    "price": 99.0,
+    "currency": "USD",
+    "depends": ["website_sale_loyalty"],
+    "data": [
+        "security/recovery_security.xml",
+        "security/ir.model.access.csv",
+        "views/recovery_rule_views.xml",
+        "views/recovery_offer_views.xml",
+        "views/recovery_event_views.xml",
+        "views/website_views.xml",
+        "views/recovery_menus.xml",
+    ],
+    "installable": True,
+}
