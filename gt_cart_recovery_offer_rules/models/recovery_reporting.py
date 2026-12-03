@@ -1,0 +1,64 @@
+"""Stored projections of immutable evidence; no current price or cost lookup."""
+import math
+
+from odoo import api, fields, models
+from .recovery_rule import MANAGER
+
+
+class ReportingOffer(models.Model):
+    _inherit = 'gt.cart.recovery.offer'
+
+    issued_at = fields.Datetime(compute='_compute_issue_evidence', store=True, index=True)
+    issued_rule_name = fields.Char(readonly=True)
+    financial_complete = fields.Boolean(compute='_compute_recovery_financials', store=True, groups=MANAGER)
+    recovered_revenue = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
+    recovered_cost = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
+    recovered_profit = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER,
+        string='Estimated gross product profit')
+    recovered_discount = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
+    margin_reduction = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER,
+        string='Margin-specific requested discount reduction')
+    fixed_cap_reduction = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
+
+    @api.depends('event_ids.event_type', 'event_ids.event_datetime')
+    def _compute_issue_evidence(self):
+        for offer in self:
+            dates = offer.event_ids.filtered(lambda e: e.event_type == 'activated').mapped('event_datetime')
+            offer.issued_at = min(dates) if dates else False
+
+    @api.depends('final_snapshot', 'state', 'requested_discount', 'approved_discount',
+                 'fixed_cap_enabled', 'fixed_discount_cap', 'percentage_discount_cap')
+    def _compute_recovery_financials(self):
+        for offer in self:
+            snap = offer.final_snapshot or {}
+            complete = offer.state == 'redeemed' and all(
+                isinstance(snap.get(k), (int, float)) and not isinstance(snap[k], bool)
+                and math.isfinite(snap[k]) for k in ('net_revenue', 'cost', 'discount'))
+            complete = bool(complete and snap.get('currency_id') == offer.currency_id.id
+                            and snap['net_revenue'] > 0 and snap['cost'] >= 0 and snap['discount'] > 0)
+            offer.financial_complete = complete
+            offer.recovered_revenue = snap['net_revenue'] if complete else 0
+            offer.recovered_cost = snap['cost'] if complete else 0
+            offer.recovered_profit = snap['net_revenue'] - snap['cost'] if complete else 0
+            offer.recovered_discount = snap['discount'] if complete else 0
+            # Fixed cap is allocated first. Only the additional reduction from
+            # that capped request to the issued approval is margin-specific.
+            requested = min(offer.requested_discount, offer.percentage_discount_cap)
+            capped = min(requested, offer.fixed_discount_cap) if offer.fixed_cap_enabled else requested
+            offer.fixed_cap_reduction = max(0, requested - capped) if complete else 0
+            offer.margin_reduction = max(0, capped - offer.approved_discount) if complete else 0
+
+    def _transition(self, target, reason):
+        if target == 'active':
+            self._internal_update({'issued_rule_name': self.rule_id.name})
+        return super()._transition(target, reason)
+
+
+class ReportingEvent(models.Model):
+    _inherit = 'gt.cart.recovery.event'
+
+    abandonment_identity = fields.Char(readonly=True, index=True, groups=MANAGER)
+    abandonment_recorded = fields.Boolean(readonly=True, index=True)
+    positive_episode = fields.Boolean(readonly=True)
+    no_discount_episode = fields.Boolean(readonly=True)
+

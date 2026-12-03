@@ -104,8 +104,12 @@ class RecoveryEvent(models.Model):
             order.gt_recovery_episode, result['reason_code'], result.get('rule_id'),
             result.get('approved_discount'), offer.id if offer else None], default=str).encode()).hexdigest()
         latest = self.search([('sale_order_id', '=', order.id), ('evaluation_key', '!=', False)], limit=1)
+        self.env['gt.cart.recovery.exception']._record(order, result['reason_code'], offer=offer)
         if latest.evaluation_key == key:
             return latest
+        identity = '%s:%s' % (order.id, order.gt_recovery_episode or 'initial')
+        recorded = bool(result.get('rule_id') and result.get('cart_fingerprint') and not self.search_count([
+            ('abandonment_identity', '=', identity), ('abandonment_recorded', '=', True)], limit=1))
         ctx = {k: v for k, v in self.env.context.items() if not k.startswith('default_')}
         return super(RecoveryEvent, self.sudo().with_context(ctx)).create({
             'company_id': order.company_id.id, 'website_id': order.website_id.id,
@@ -114,4 +118,8 @@ class RecoveryEvent(models.Model):
             'event_type': 'technical_failure' if result.get('outcome') == 'failure' else ('evaluation' if result['eligible'] else 'ineligible'),
             'user_id': self.env.uid, 'reason_code': result['reason_code'],
             'message': result.get('reason_message'),
+            'abandonment_identity': identity if recorded else False,
+            'abandonment_recorded': recorded,
+            'positive_episode': recorded and result['eligible'] and result.get('approved_discount', 0) > 0,
+            'no_discount_episode': recorded and bool(result.get('reminder_eligible')),
         })
