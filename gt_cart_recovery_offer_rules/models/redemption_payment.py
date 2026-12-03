@@ -41,7 +41,8 @@ class RedemptionPayment(models.Model):
         methods = self.provider_id._find_available_payment_methods(
             self.partner_id.id, currency_id=self.currency_id.id)
         if (self.provider_id not in providers or not self.provider_id.is_published
-                or self.payment_method_id not in methods):
+                or self.payment_method_id not in methods
+                or self.provider_code == 'custom' and self.payment_method_code != 'pay_on_invoice'):
             raise ValidationError('This payment method is unavailable for this order.')
 
     def _charge_with_token(self):

@@ -14,6 +14,8 @@ class RecoveryCheckout(WebsiteSale):
                            'tokens_sudo': request.env['payment.token'], 'allow_token_selection': False})
             methods = values.get('payment_methods_sudo', request.env['payment.method'])
             values['payment_methods_sudo'] = methods.filtered(lambda method: method.provider_id in allowed)
+            values['payment_methods_sudo'] = values['payment_methods_sudo'].filtered(
+                lambda method: method.provider_id.code != 'custom' or method.code == 'pay_on_invoice')
             values['show_tokenize_input_mapping'] = {provider.id: False for provider in allowed}
         return values
 
