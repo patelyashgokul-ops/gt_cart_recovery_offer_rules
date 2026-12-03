@@ -11,7 +11,7 @@ class TestRecoveryWorkflow(RecoveryCase):
         self.rule.maximum_discount_percent = 15
         cart = self.make_cart(self.line(price=200))
         # Safe fixture only: activity cannot be forged through public ORM write.
-        self.env.cr.execute('UPDATE sale_order SET create_date = %s WHERE id = %s',
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s',
                             [fields.Datetime.now() - timedelta(hours=3), cart.id])
         cart.invalidate_recordset()
         return cart
@@ -29,7 +29,7 @@ class TestRecoveryWorkflow(RecoveryCase):
         self.assertEqual(cart.amount_total, total)
         self.assertEqual(service._generate(cart)['offer_id'], offer.id)
         self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', cart.id)]), 1)
-        self.assertFalse(cart.gt_recovery_activity_at)
+        self.assertLess(cart.gt_recovery_activity_at, fields.Datetime.now() - timedelta(hours=2))
         self.assertEqual(offer.cart_fingerprint, cart._recovery_fingerprint())
 
     def test_changed_cart_invalidated(self):

@@ -10,9 +10,14 @@ from odoo.http import request
 class SaleOrder(models.Model):
     _inherit = 'sale.order'
 
-    gt_recovery_activity_at = fields.Datetime(readonly=True, copy=False, index=True)
+    gt_recovery_activity_at = fields.Datetime(readonly=True, copy=False, index=True, default=fields.Datetime.now)
     gt_recovery_lock_version = fields.Integer(readonly=True, copy=False, groups='gt_cart_recovery_offer_rules.group_recovery_manager')
     gt_recovery_episode = fields.Char(readonly=True, copy=False)
+
+    def init(self):
+        # Legacy carts have no reliable last-customer-activity timestamp. Start a
+        # conservative observation period once, rather than guessing from date_order.
+        self.env.cr.execute("UPDATE sale_order SET gt_recovery_activity_at = NOW() AT TIME ZONE 'UTC' WHERE website_id IS NOT NULL AND gt_recovery_activity_at IS NULL")
 
     def _recovery_touch_customer_activity(self):
         # HTTP session ownership, rather than a caller-supplied context flag.
@@ -65,7 +70,10 @@ class SaleOrder(models.Model):
         lines = [[line.product_id.id, line.product_uom_id.id, line.product_uom_qty,
                   line.price_unit, line.discount, sorted(line.tax_ids.ids), line.price_subtotal,
                   line.display_type, line.is_delivery, line.is_downpayment,
-                  line.reward_id.id, line.coupon_id.id] for line in self.order_line.sorted('id')]
+                  line.reward_id.id, line.coupon_id.id,
+                  [[tax.id, tax.amount, tax.amount_type, tax.price_include, tax.sequence,
+                    tax.include_base_amount, sorted(tax.children_tax_ids.ids)]
+                   for tax in line.tax_ids.sorted('id')]] for line in self.order_line.sorted('id')]
         payload = [self.company_id.id, self.website_id.id, self.partner_id.id,
                    self.currency_id.id, self.pricelist_id.id, self.fiscal_position_id.id,
                    sorted(self.applied_coupon_ids.ids), sorted(self.code_enabled_rule_ids.ids),

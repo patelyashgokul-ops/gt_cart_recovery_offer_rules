@@ -6,6 +6,7 @@ from .recovery_rule import MANAGER
 
 
 EVENT_TYPES = [
+    ("technical_failure", "Technical Processing Failure"),
     ("evaluation", "Evaluation"), ("ineligible", "Ineligible"), ("offer_created", "Offer Created"),
     ("activated", "Activated"), ("reminder_queued", "Reminder Queued"), ("reminder_sent", "Reminder Sent"),
     ("reminder_failed", "Reminder Failed"), ("redemption_attempted", "Redemption Attempted"),
@@ -95,7 +96,7 @@ class RecoveryEvent(models.Model):
             'company_id': order.company_id.id, 'website_id': order.website_id.id,
             'sale_order_id': order.id, 'offer_id': offer.id if offer else False,
             'rule_id': result.get('rule_id'), 'evaluation_key': key,
-            'event_type': 'evaluation' if result['eligible'] else 'ineligible',
+            'event_type': 'technical_failure' if result.get('outcome') == 'failure' else ('evaluation' if result['eligible'] else 'ineligible'),
             'user_id': self.env.uid, 'reason_code': result['reason_code'],
             'message': result.get('reason_message'),
         })

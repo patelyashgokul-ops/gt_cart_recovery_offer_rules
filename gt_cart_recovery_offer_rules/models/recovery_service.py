@@ -114,7 +114,12 @@ class RecoveryService(models.AbstractModel):
         offer._internal_update({
             'episode_key': order.gt_recovery_episode or 'initial',
             'cart_fingerprint': result['cart_fingerprint'],
-            'rule_snapshot': {name: rule[name] for name in rule._numeric_fields},
+            'rule_snapshot': {name: rule[name] for name in rule._numeric_fields} | {
+                'active': rule.active, 'sequence': rule.sequence,
+                'fixed_cap_enabled': rule.maximum_discount_amount_enabled,
+                'excluded_category_ids': sorted(rule.excluded_category_ids.ids),
+                'no_discount_reminder_enabled': rule.no_discount_reminder_enabled,
+            },
         })
         offer._transition('active', 'ELIGIBLE')
         self.env['gt.cart.recovery.event']._append_cart_result(order, result, offer)
@@ -134,7 +139,9 @@ class RecoveryService(models.AbstractModel):
                     results.append(self._generate(order) if generate else self._evaluate(order))
             except ValidationError:
                 _logger.exception('Recovery validation processing failure for cart %s', order.id)
-                results.append(self._result('TECHNICAL_PROCESSING_FAILURE') | {'outcome': 'failure'})
+                failure = self._result('TECHNICAL_PROCESSING_FAILURE') | {'outcome': 'failure'}
+                self.env['gt.cart.recovery.event']._append_cart_result(order, failure)
+                results.append(failure)
         return {'scanned': len(orders), 'next_id': orders[-1].id if orders else after_id,
                 'eligible': sum(r['eligible'] for r in results),
                 'existing_offers': sum('offer_id' in r and not r.get('generated') for r in results),
