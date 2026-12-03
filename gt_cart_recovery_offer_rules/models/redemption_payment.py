@@ -80,10 +80,8 @@ class RedemptionPayment(models.Model):
             order = managed
             offer = order._recovery_offer()
             if request and request.session:
-                grant = request.session.get('gt_recovery_grant') or {}
-                if (grant.get('offer_id') != offer.id or grant.get('digest') != offer._credential_digest()
-                        or request.env.website != offer.website_id
-                        or not request.env.user._is_public() and request.env.user.partner_id != offer.customer_id):
+                from ..controllers.redemption import RecoveryRedemption
+                if RecoveryRedemption()._session_offer() != offer:
                     raise AccessError(MESSAGE)
             elif not (self.env.su or self.env.user.has_group(MANAGER)):
                 raise AccessError(MESSAGE)

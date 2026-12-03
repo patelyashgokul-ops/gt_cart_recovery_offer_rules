@@ -164,3 +164,15 @@ class PreparationReservation(models.Model):
         internal(tx).with_context(payment_safe_write=True)._set_canceled()
         tx._recovery_sync()
         return True
+
+
+class PreparationOffer(models.Model):
+    _inherit = 'gt.cart.recovery.offer'
+
+    def action_release_unstarted_payment(self):
+        self.ensure_one()
+        self.env['gt.cart.recovery.margin.engine']._check_actor(self.original_order_id)
+        reservation = self._protected_reservation()
+        if not reservation or not reservation._cancel_uninitiated():
+            raise ValidationError('Only a draft payment whose provider preparation has not started can be released.')
+        return False

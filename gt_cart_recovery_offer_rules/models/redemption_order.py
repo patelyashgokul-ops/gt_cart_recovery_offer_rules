@@ -58,7 +58,7 @@ class RedemptionOrder(models.Model):
     def _try_apply_code(self, code):
         self.ensure_one()
         # A managed code is not a bearer credential, including on another cart.
-        if (self._recovery_offer() or str(code).startswith('GTR-') or
+        if (self._recovery_offer() or
                 self.env['loyalty.card'].sudo().search([('code', '=', code)], limit=1).program_id.gt_recovery_managed):
             return {'error': self.env._('This offer cannot be combined with another promotion.')}
         return super()._try_apply_code(code)
