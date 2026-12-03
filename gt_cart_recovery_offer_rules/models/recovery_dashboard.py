@@ -275,5 +275,5 @@ class RecoveryDashboard(models.AbstractModel):
             model = 'sale.order'
         self.env[model].check_access('read')
         return {'type': 'ir.actions.act_window', 'name': metric.replace('_', ' ').title(),
-                'res_model': model, 'view_mode': 'list,form', 'domain': domain,
+                'res_model': model, 'view_mode': 'list,form', 'views': [(False, 'list'), (False, 'form')], 'domain': domain,
                 'context': {'create': False}}

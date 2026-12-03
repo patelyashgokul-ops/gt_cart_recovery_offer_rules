@@ -303,7 +303,7 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertTrue(offer._apply_redemption())
         tx = self.transaction(order)
         reservation = offer._protected_reservation()
-        offer._internal_update({'automation_check_at': fields.Datetime.to_datetime('1900-01-01')})
+        offer._internal_update({'automation_check_at': fields.Datetime.to_datetime('1800-01-01')})
         with freeze_time(reservation.validated_at + timedelta(hours=73)):
             self.env['gt.cart.recovery.automation']._cron_expire(limit=1)
         case = self.env['gt.cart.recovery.exception'].search([
