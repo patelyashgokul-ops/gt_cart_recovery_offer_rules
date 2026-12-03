@@ -6,7 +6,7 @@ Odoo 20 Community addon by Golok Technology. Version 20.0.1.0.0, USD 99, OPL-1. 
 
 Assign **Cart Recovery User** for recovery record access or **Cart Recovery Manager** for rule configuration and financial evaluation access. Recovery permissions apply to all websites in the user's active permitted companies. The website filter scopes an action and does not change record authorization. Website editors or administrators also need the standard Odoo write permissions to change website settings. Managing this addon does not grant Sales access to original orders.
 
-Open **Website → Cart Recovery → Configuration → Recovery Rules** to create a rule for a website and its company. New rules and the website switch start disabled. The switch is available in Website Settings or on the website form. The first active rule that matches the website and minimum cart amount supplies the category and financial policies. Ties use ascending sequence and then record ID. A category exclusion or margin failure ends the evaluation.
+Open **Website → Cart Recovery → Configuration → Recovery Rules** to create a rule for a website and its company. New rules and the website switch start disabled. The switch is available in Website Settings or on the website form. Active rules for the website are checked by ascending sequence and then record ID. The first rule whose minimum cart amount is met supplies the category and financial policies. A category exclusion or margin failure ends the evaluation.
 
 ## Estimated margin
 
