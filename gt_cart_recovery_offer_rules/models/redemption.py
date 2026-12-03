@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import secrets
 
-from odoo import api, fields, models, Command
+from odoo import api, fields, models, tools, Command
 from odoo.exceptions import AccessError, ValidationError
 
 from .recovery_rule import MANAGER
@@ -156,6 +156,10 @@ class RedemptionOffer(models.Model):
         """Phase 4 must call at queue time AND send time; no scheduler here."""
         self.ensure_one()
         if self.state != 'active' or self.original_order_id.state not in ('draft', 'sent'):
+            return 'suppressed'
+        email = tools.email_normalize(self.customer_id.email or '')
+        if (not self.website_id.gt_cart_recovery_enabled or not self.rule_id.active or not email
+                or self.env['mail.blacklist'].sudo().search_count([('email', '=', email)], limit=1)):
             return 'suppressed'
         if self._protected_reservation():
             return 'deferred'
