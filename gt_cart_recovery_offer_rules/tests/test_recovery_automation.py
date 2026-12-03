@@ -120,6 +120,9 @@ class TestRecoveryAutomation(RecoveryCase):
             self.env[AUTOMATION]._cron_detect(limit=1000)
 
     def test_render_actual_discount_expiry_domain_and_private_data(self):
+        other = self.env['res.partner'].create({'name': 'Unrelated template recipient', 'email': 'other@example.test'})
+        self.env.ref('gt_cart_recovery_offer_rules.mail_recovery_first').write({
+            'partner_to': str(other.id), 'partner_cc': str(other.id), 'email_cc': other.email})
         reminder = self.reminder()
         reminder.action_queue()
         mail = reminder.mail_id
@@ -133,6 +136,7 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertNotIn('150.00', mail.body_html)
         self.assertNotIn('margin', html.fromstring(mail.body_html).text_content().lower())
         self.assertEqual(mail.email_to, self.customer.email)
+        self.assertFalse(mail.recipient_ids or mail.recipient_cc_ids or mail.email_cc)
         self.assertIn(self.company.email, mail.email_from)
         self.assertFalse(mail.model)
         self.assertFalse(mail.res_id)
@@ -484,6 +488,12 @@ class TestRecoveryAutomation(RecoveryCase):
             reminder.mail_id.unlink()
         with self.assertRaises(UserError):
             reminder.mail_id.send()
+        unrelated = self.env['mail.mail'].create({'subject': 'Unrelated manual batch', 'email_to': 'unrelated@example.test'})
+        with patch.object(type(self.env['ir.mail_server']), '_connect__') as connection:
+            with self.assertRaises(UserError):
+                (unrelated | reminder.mail_id).send()
+            connection.assert_not_called()
+        self.assertEqual(unrelated.state, 'outgoing')
         with self.assertRaises(AccessError):
             self.env['mail.mail'].create({'gt_recovery_reminder_id': reminder.id})
 

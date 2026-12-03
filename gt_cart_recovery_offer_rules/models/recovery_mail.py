@@ -102,14 +102,15 @@ class RecoveryMail(models.Model):
         return True
 
     def send(self, auto_commit=False, raise_exception=False, post_send_callback=None):
+        self.check_access('write')
         recovery = self.sudo().filtered('gt_recovery_reminder_id')
+        if recovery and not auto_commit:
+            # Reject a mixed manual batch before unrelated mail can reach SMTP.
+            raise UserError('Recovery messages are processed only by the standard scheduled mail queue.')
         ordinary = self - recovery
         result = super(RecoveryMail, ordinary).send(auto_commit=auto_commit, raise_exception=raise_exception,
                                                    post_send_callback=post_send_callback) if ordinary else True
         if recovery:
-            self.check_access('write')
-            if not auto_commit:
-                raise UserError('Recovery messages are processed only by the standard scheduled mail queue.')
             for mail in recovery:
                 dispatch_recovery_mail(self.env.registry, mail.id, mail.gt_recovery_reminder_id.company_id.id)
                 if post_send_callback:
