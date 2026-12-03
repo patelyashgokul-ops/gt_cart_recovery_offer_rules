@@ -141,7 +141,7 @@ class RecoveryDashboard(models.AbstractModel):
             for date, currency, revenue, orders in self.env[OFFER].with_context(tz=zone)._read_group(
                     domains['recovered'][1] + [('financial_complete', '=', True)],
                     [f'redeemed_at:{granularity}', 'currency_id'], ['recovered_revenue:sum', 'recovered_order_id:count_distinct']):
-                trend.append({'period': str(date), 'currency': currency.name, 'revenue': revenue, 'orders': orders})
+                trend.append({'period': str(date), 'currency': currency.name, 'currency_id': currency.id, 'revenue': revenue, 'orders': orders})
             counts['subsequently_cancelled'] = self.env[OFFER].search_count(domains['recovered'][1] + [('recovered_order_state', '=', 'cancel')])
         # Independent paths from the same issue cohort, never a sequential email attribution claim.
         funnel = {'Issued': counts['offers'], 'Applied': self.env[OFFER].search_count(domains['offers'][1] + [('applied_at', '!=', False)]),
@@ -157,6 +157,34 @@ class RecoveryDashboard(models.AbstractModel):
         statuses['active'] = statuses.get('active', 0) - reserved - overdue
         statuses['expired'] = statuses.get('expired', 0) + overdue
         statuses['in_flight'] = reserved
+        comparisons = {}
+        for dimension in ('website_id', 'issued_rule_name'):
+            grouping = ['website_id'] if dimension == 'website_id' else ['rule_id', 'issued_rule_name']
+            def label(groups):
+                if dimension == 'website_id':
+                    return '%s [#%s]' % (groups[0].display_name, groups[0].id)
+                return '%s [rule #%s]' % (groups[1] or 'Historical rule name not recorded', groups[0].id)
+            rows = {}
+            for *groups, issued_count in self.env[OFFER]._read_group(domains['offers'][1], grouping, ['__count'], limit=200):
+                rows[label(groups)] = {'name': label(groups), 'issued': issued_count, 'redeemed': 0, 'financial': []}
+            for *groups, redeemed_count in self.env[OFFER]._read_group(domains['cohort_redeemed'][1], grouping, ['__count'], limit=200):
+                if label(groups) in rows:
+                    rows[label(groups)]['redeemed'] = redeemed_count
+            if manager:
+                for *groups, currency, revenue, profit, discount in self.env[OFFER]._read_group(
+                        domains['recovered'][1] + [('financial_complete', '=', True)], grouping + ['currency_id'],
+                        ['recovered_revenue:sum', 'recovered_profit:sum', 'recovered_discount:sum'], limit=200):
+                    row = rows.setdefault(label(groups), {'name': label(groups), 'issued': 0, 'redeemed': 0, 'financial': []})
+                    row['financial'].append({'currency': currency.name, 'revenue': revenue,
+                        'profit': profit, 'discount': discount, 'weighted_margin': profit / revenue * 100 if revenue else None})
+            for row in rows.values():
+                row['conversion'] = row['redeemed'] / row['issued'] * 100 if row['issued'] else None
+            comparisons[dimension] = list(rows.values())
+        reminder_performance = [{'mode': mode, 'type': kind, 'state': state, 'count': n}
+            for mode, kind, state, n in self.env[REMINDER]._read_group(
+                domains['pending'][1][:-1]
+                + [('scheduled_at', '>=', fields.Datetime.to_string(start)), ('scheduled_at', '<', fields.Datetime.to_string(end))],
+                ['communication_mode', 'reminder_type', 'state'], ['__count'])]
         options = {
             'company_id': [{'id': c.id, 'name': c.name} for c in self.env.companies],
             'website_id': self.env['website'].search_read([('company_id', 'in', self.env.companies.ids)], ['name'], limit=200),
@@ -183,7 +211,8 @@ class RecoveryDashboard(models.AbstractModel):
         recent = self.env[OFFER].search_read(domains['recovered'][1], ['reference', 'redeemed_at'], limit=5, order='redeemed_at desc,id desc')
         return {'counts': counts, 'financial': financial, 'trend': trend, 'funnel': funnel,
                 'statuses': statuses, 'health': health, 'website_health': website_health,
-                'recent': recent, 'options': options, 'manager': manager,
+                'recent': recent, 'options': options, 'manager': manager, 'comparisons': comparisons,
+                'reminder_performance': reminder_performance,
                 'basis': {'start_utc': str(start), 'end_utc_exclusive': str(end), 'timezone': zone,
                     'currency': 'Separate order-currency totals; no exchange conversion.',
                     'cohort': 'Issue-period offers, outcomes as of now; stages are independent paths.',
