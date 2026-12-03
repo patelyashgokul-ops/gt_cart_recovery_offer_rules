@@ -120,7 +120,7 @@ class RecoveryOffer(models.Model):
                 raise ValidationError(self.env._("The recovered order must match the offer website and customer."))
 
     @api.model
-    def _create_from_cart_evaluation(self, order, *, requested_discount=None, selected_rule=None):
+    def _create_from_cart_evaluation(self, order, *, requested_discount=None, selected_rule=None, current_rates=False):
         """Store an immutable evaluation, including eligible drafts and reasons for ineligibility."""
         engine = self.env["gt.cart.recovery.margin.engine"]
         order = order.with_env(self.env)
@@ -128,7 +128,7 @@ class RecoveryOffer(models.Model):
         engine._check_actor(order)
         if engine._cart_context(order) or not order.website_id.gt_cart_recovery_enabled:
             raise ValidationError(self.env._("A managed draft website cart with an identified customer is required."))
-        result = engine._evaluate_cart(order, requested_discount=requested_discount, selected_rule=selected_rule)
+        result = engine._evaluate_cart(order, requested_discount=requested_discount, selected_rule=selected_rule, current_rates=current_rates)
         rule = self.env["gt.cart.recovery.rule"].browse(result.get("rule_id"))
         now = fields.Datetime.now()
         values = {

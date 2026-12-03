@@ -226,3 +226,21 @@ class TestRecoveryWorkflow(RecoveryCase):
         self.assertEqual(result['offers_generated'], 1)
         self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', first.id)]), 0)
         self.assertEqual(self.env[OFFER].search_count([('original_order_id', '=', second.id), ('state', '=', 'active')]), 1)
+    def test_native_payment_transactions(self):
+        from odoo import Command
+        cart = self.cart()
+        provider = self.env['payment.provider'].create({'name': 'Recovery test provider', 'code': 'none', 'company_id': self.company.id})
+        method = self.env['payment.method'].create({'name': 'Recovery test method', 'code': 'recovery_test', 'provider_id': provider.id})
+        tx = self.env['payment.transaction'].create({
+            'payment_method_id': method.id, 'provider_id': provider.id,
+            'reference': 'Recovery native payment test', 'operation': 'online_redirect',
+            'partner_id': self.customer.id, 'amount': cart.amount_total,
+            'currency_id': cart.currency_id.id, 'sale_order_ids': [Command.set(cart.ids)],
+        })
+        service = self.env['gt.cart.recovery.service'].with_user(self.manager)
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'PAYMENT_IN_PROGRESS')
+        for state, code in [('pending', 'PAYMENT_IN_PROGRESS'), ('authorized', 'PAYMENT_ALREADY_COMPLETED'),
+                            ('done', 'PAYMENT_ALREADY_COMPLETED')]:
+            # Fixture state writes do not contact a provider or invoke post-processing.
+            tx.write({'state': state})
+            self.assertEqual(service._evaluate(cart)['reason_code'], code)

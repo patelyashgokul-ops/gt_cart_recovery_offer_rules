@@ -63,7 +63,7 @@ class RecoveryService(models.AbstractModel):
         if prior_offer:
             rules &= prior_offer.rule_id
         try:
-            _, multiplier, _ = engine._rate_context(order.with_company(order.company_id))
+            _, multiplier, _ = engine._rate_context(order.with_company(order.company_id), rate_date=fields.Date.today())
         except (ValueError, ArithmeticError, KeyError):
             return self._result('CURRENCY_CONVERSION_FAILED')
         revenue = sum(order.order_line.filtered(lambda l: l.product_id and not l.display_type and not l.is_delivery and not l.is_downpayment).mapped('price_subtotal'))
@@ -72,7 +72,7 @@ class RecoveryService(models.AbstractModel):
         if not applicable:
             return self._result('CART_NOT_ABANDONED' if matching else 'NO_MATCHING_RULE')
         selected = applicable[0]
-        result = engine._evaluate_cart(order, prior_offer=prior_offer, selected_rule=selected)
+        result = engine._evaluate_cart(order, prior_offer=prior_offer, selected_rule=selected, current_rates=True)
         mapping = {'approved': 'ELIGIBLE', 'missing_cost': 'MISSING_PRODUCT_COST',
                    'invalid_cost': 'INVALID_PRODUCT_COST', 'excluded_category': 'EXCLUDED_PRODUCT_CATEGORY',
                    'existing_promotion': 'EXISTING_PROMOTION', 'invalid_currency': 'CURRENCY_CONVERSION_FAILED',
@@ -109,7 +109,7 @@ class RecoveryService(models.AbstractModel):
         if not result['eligible']:
             self.env['gt.cart.recovery.event']._append_cart_result(order, result)
             return result
-        offer = self.env['gt.cart.recovery.offer']._create_from_cart_evaluation(order, selected_rule=self.env['gt.cart.recovery.rule'].browse(result['rule_id']))
+        offer = self.env['gt.cart.recovery.offer']._create_from_cart_evaluation(order, selected_rule=self.env['gt.cart.recovery.rule'].browse(result['rule_id']), current_rates=True)
         rule = offer.rule_id
         offer._internal_update({
             'episode_key': order.gt_recovery_episode or 'initial',

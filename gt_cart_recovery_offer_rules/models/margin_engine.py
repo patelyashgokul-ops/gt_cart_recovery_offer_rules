@@ -132,11 +132,11 @@ class RecoveryMarginEngine(models.AbstractModel):
         return None
 
     @api.model
-    def _rate_context(self, order):
+    def _rate_context(self, order, rate_date=None):
         company = order.company_id
         base = company.currency_id
         target = order.currency_id
-        rate_date = fields.Datetime.to_datetime(order.date_order).date()
+        rate_date = rate_date or fields.Datetime.to_datetime(order.date_order).date()
         # Odoo 20 selects rates strictly before the lookup date. Include the UTC quotation day.
         cutoff = fields.Date.add(rate_date, days=1)
         source_date = target_date = None
@@ -167,7 +167,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         }
 
     @api.model
-    def _cart_amounts(self, order):
+    def _cart_amounts(self, order, rate_date=None):
         lines = order.order_line
         if (order.applied_coupon_ids or order.code_enabled_rule_ids or order.coupon_point_ids
                 or lines.filtered(lambda line: line.is_reward_line or line.coupon_id or line._is_discount_line())):
@@ -180,7 +180,7 @@ class RecoveryMarginEngine(models.AbstractModel):
             return self._result("empty_cart", self.env._("The cart has no eligible product lines."))
 
         try:
-            cost_multiplier, limit_multiplier, rate_context = self._rate_context(order)
+            cost_multiplier, limit_multiplier, rate_context = self._rate_context(order, rate_date=rate_date)
         except (ValueError, InvalidOperation, OverflowError, ZeroDivisionError, KeyError):
             return self._result("invalid_currency", self.env._("A valid historical exchange rate is required."))
 
@@ -237,7 +237,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         }
 
     @api.model
-    def _evaluate_cart(self, order, *, requested_discount=None, prior_offer=None, selected_rule=None):
+    def _evaluate_cart(self, order, *, requested_discount=None, prior_offer=None, selected_rule=None, current_rates=False):
         """Evaluate the selected website rule. Requested discounts are untaxed order currency amounts."""
         order = order.with_env(self.env)
         order.ensure_one()
@@ -247,7 +247,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         if not order.website_id.gt_cart_recovery_enabled:
             return self._result("website_disabled", self.env._("Cart recovery is disabled for this website."))
         order = order.with_company(order.company_id)
-        amounts = self._cart_amounts(order)
+        amounts = self._cart_amounts(order, rate_date=fields.Date.today() if current_rates else None)
         if "reason_code" in amounts:
             return amounts
         rules = order.env["gt.cart.recovery.rule"].search([
