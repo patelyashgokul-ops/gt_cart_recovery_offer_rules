@@ -53,6 +53,7 @@ class RecoveryMail(models.Model):
 
     gt_recovery_reminder_id = fields.Many2one('gt.cart.recovery.reminder', readonly=True, ondelete='restrict', index=True,
                                               groups='base.group_system')
+    gt_recovery_processed_at = fields.Datetime(readonly=True, copy=False, groups='base.group_system')
     _one_mail_per_reminder = models.UniqueIndex('(gt_recovery_reminder_id) WHERE gt_recovery_reminder_id IS NOT NULL')
 
     @api.model_create_multi
@@ -124,6 +125,7 @@ class RecoveryMail(models.Model):
     def _postprocess_sent_message(self, success_pids, success_emails, failure_reason=False, failure_type=None):
         recovery = self.filtered('gt_recovery_reminder_id')
         for mail in recovery:
+            mail_internal(mail).write({'gt_recovery_processed_at': fields.Datetime.now()})
             if failure_type and mail.state != 'sent':
                 mail_internal(mail).write({'failure_type': failure_type})
         # Defer recovery auto-delete until business evidence is persisted in a
@@ -140,7 +142,7 @@ class RecoveryMail(models.Model):
         self.invalidate_recordset()
         if self.state not in ('sent', 'exception'):
             return
-        reminder._outcome(self, self.failure_type or None)
+        reminder._outcome(self, self.failure_type or None, processed_at=self.gt_recovery_processed_at)
         # Native retention policy now runs AFTER the durable business update in
         # this same transaction. A rollback preserves both mail and claim.
         super(RecoveryMail, mail_internal(self))._postprocess_sent_message([], [], failure_type=self.failure_type or None)

@@ -128,6 +128,7 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertIn('12.50', mail.body_html)
         self.assertIn('UTC', mail.body_html)
         self.assertIn(str(reminder.expires_at.year), mail.body_html)
+        self.assertIn(reminder.expires_at.strftime('%Y-%m-%d %H:%M:%S'), mail.body_html)
         self.assertIn('https://recovery.example.test/shop/cart/recovery/', mail.body_html)
         self.assertNotIn('150.00', mail.body_html)
         self.assertNotIn('margin', html.fromstring(mail.body_html).text_content().lower())
@@ -159,8 +160,12 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertTrue(mail.exists())
         self.assertEqual(reminder.state, 'delivery_uncertain')
         self.assertFalse(reminder.sent_at)
-        self.env[AUTOMATION]._cron_reminders()
+        native_time = mail.gt_recovery_processed_at
+        self.assertTrue(native_time)
+        with freeze_time(native_time + timedelta(minutes=10)):
+            self.env[AUTOMATION]._cron_reminders()
         self.assertEqual(reminder.state, 'sent')
+        self.assertEqual(reminder.sent_at, native_time)
         self.assertFalse(mail.exists())
         self.assertEqual(reminder.attempt_count, 1)
 
@@ -244,6 +249,11 @@ class TestRecoveryAutomation(RecoveryCase):
             self.assertFalse(mail._recovery_claim())
         self.assertEqual(reminder.state, 'suppressed')
         self.assertFalse(mail.exists())
+        pending = self.reminder()
+        with freeze_time(pending.expires_at):
+            pending._queue()
+        self.assertEqual(pending.state, 'suppressed')
+        self.assertFalse(pending.mail_id)
 
     def test_send_time_optout_and_changed_recipient(self):
         for change in ('optout', 'email'):
@@ -264,9 +274,10 @@ class TestRecoveryAutomation(RecoveryCase):
             reminder = self.reminder()
             reminder._queue()
             if change == 'cost':
-                self.product.standard_price = 160
+                self.product.standard_price = 154  # still eligible for 7.50, below the issued 12.50
             else:
                 reminder.sale_order_id.order_line.product_uom_qty = 2
+            self.assertEqual(reminder.offer_id._reminder_suppression(), 'suppressed')
             self.assertFalse(mail_internal(reminder.mail_id)._recovery_claim())
             self.assertEqual(reminder.state, 'suppressed')
             self.product.standard_price = 150
@@ -591,6 +602,7 @@ class TestRecoveryAutomation(RecoveryCase):
 
     def test_three_websites_two_companies_render_isolation(self):
         company_b = self.make_company('Phase 4 Company B')
+        company_b.currency_id = self.make_currency(code='X4B')
         company_b.email = 'store-b@example.test'
         sites = [self.website, self.make_website(self.company), self.make_website(company_b)]
         self.env.user.company_ids |= company_b
@@ -616,6 +628,7 @@ class TestRecoveryAutomation(RecoveryCase):
             self.assertIn(website.domain + '/shop/cart/recovery/', mail.body_html)
             self.assertIn(website.name, mail.body_html)
             self.assertIn(website.company_id.email, mail.email_from)
+            self.assertIn(order.currency_id.symbol, mail.body_html)
             self.assertEqual(mail.record_alias_domain_id, website.company_id.alias_domain_id)
             self.assertEqual(reminder.company_id, website.company_id)
             self.assertEqual(reminder.rule_id.website_id, website)

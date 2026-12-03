@@ -306,10 +306,10 @@ class RecoveryReminder(models.Model):
         self._update({'mail_id': mail_id, 'template_id': template.id, 'state': 'queued', 'queued_at': fields.Datetime.now()})
         self._event(self.reminder_type.upper() + '_QUEUED')
 
-    def _outcome(self, mail, failure_type=None):
+    def _outcome(self, mail, failure_type=None, processed_at=None):
         if self.state not in ('queued', 'delivery_uncertain'):
             return
-        now = fields.Datetime.now()
+        now = processed_at or fields.Datetime.now()
         if mail.state == 'sent' and not failure_type:
             self._update({'state': 'sent', 'sent_at': now, 'next_retry_at': False,
                           'failure_reason_code': False, 'failure_summary': False})
