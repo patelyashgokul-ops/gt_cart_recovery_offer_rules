@@ -372,3 +372,13 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertEqual(data['statuses']['redeemed'], 0)
         self.assertEqual(data['statuses']['in_flight'], 1)
         self.assertEqual(sum(data['statuses'].values()), 1)
+
+    def test_incomplete_financial_amounts_cannot_be_exported_as_zero(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        order.with_user(self.manager).action_confirm()
+        offer._internal_update({'final_snapshot': False})
+        exporter = self.make_user('phase5-incomplete-export', ADDON + '.group_recovery_manager,base.group_allow_export')
+        with self.assertRaises(ValidationError):
+            offer.with_user(exporter).export_data(['recovered_revenue', 'currency_id'])
+        self.assertEqual(offer.with_user(exporter).export_data(['financial_complete'])['datas'], [[False]])

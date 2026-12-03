@@ -73,7 +73,9 @@
                         <field name="estimated_final_margin_percent"/>
                     </group>
                     <group string="Finalized recovery activity" groups="gt_cart_recovery_offer_rules.group_recovery_manager" invisible="state != 'redeemed'">
-                        <field name="financial_complete"/><field name="recovered_revenue"/><field name="recovered_cost"/><field name="recovered_profit"/><field name="recovered_discount"/><field name="margin_reduction"/><field name="fixed_cap_reduction"/>
+                        <field name="financial_complete"/>
+                        <div class="alert alert-warning" role="status" invisible="financial_complete">Finalized financial snapshots are incomplete. Recovery amounts are unavailable until verified evidence exists; this is not zero revenue or zero cost.</div>
+                        <group invisible="not financial_complete"><field name="recovered_revenue"/><field name="recovered_cost"/><field name="recovered_profit"/><field name="recovered_discount"/><field name="margin_reduction"/><field name="fixed_cap_reduction"/></group>
                         <div class="text-muted">Estimated gross product profit uses the finalized cost snapshot. It excludes shipping, fees, operating costs and returns. Later cancellations remain part of gross recovery activity.</div>
                     </group>
                     <group string="Offer Validity">

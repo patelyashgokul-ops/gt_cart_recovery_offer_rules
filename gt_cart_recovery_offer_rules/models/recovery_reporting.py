@@ -79,6 +79,17 @@ class ReportingOffer(models.Model):
         return {'type': 'ir.actions.act_window', 'name': 'Recovery exceptions',
             'res_model': 'gt.cart.recovery.exception', 'view_mode': 'list,form', 'domain': [('offer_id', '=', self.id)]}
 
+    def _export_rows(self, fields, *, _is_toplevel_call=True):
+        projections = {'recovered_revenue', 'recovered_cost', 'recovered_profit',
+                       'recovered_discount', 'margin_reduction', 'fixed_cap_reduction'}
+        selected = {path[0].split('@')[0] for path in fields if path} & projections
+        if selected:
+            for name in selected:
+                self.check_field_access(self._fields[name], 'read')
+            if any(record.state == 'redeemed' and not record.financial_complete for record in self):
+                raise ValidationError('Financial snapshots are incomplete. Filter to Financial Complete records before exporting recovery amounts; export completeness status separately for review.')
+        return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
+
 
 class ReportingEvent(models.Model):
     _inherit = 'gt.cart.recovery.event'
