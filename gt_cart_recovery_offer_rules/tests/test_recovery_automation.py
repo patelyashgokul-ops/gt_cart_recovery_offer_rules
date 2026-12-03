@@ -88,6 +88,25 @@ class TestRecoveryAutomation(RecoveryCase):
         self.env[AUTOMATION]._cron_detect()
         self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', cart.id)]))
 
+    def test_scan_failure_isolation_and_visible_programming_errors(self):
+        bad, good = self.cart(), self.cart()
+        service = self.env['gt.cart.recovery.service']
+        original = type(service)._generate
+        def generated(current, order):
+            if order.id == bad.id:
+                raise ValidationError('Isolated business validation failure')
+            return original(current, order)
+        with patch.object(type(service), '_generate', autospec=True, side_effect=generated):
+            self.env[AUTOMATION]._cron_detect()
+        self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', bad.id)]))
+        self.assertTrue(self.env[REMINDER].search([('sale_order_id', '=', good.id)]))
+        self.assertTrue(self.env['gt.cart.recovery.event'].search([
+            ('sale_order_id', '=', bad.id), ('reason_code', '=', 'TECHNICAL_PROCESSING_FAILURE')]))
+        self.cart()
+        with patch.object(type(service), '_generate', side_effect=RuntimeError('Isolated programming error')):
+            with self.assertRaises(RuntimeError):
+                self.env[AUTOMATION]._cron_detect()
+
     def test_batch_progress(self):
         carts = [self.cart() for _ in range(3)]
         # Restrict unrelated fixture websites without changing native settings.

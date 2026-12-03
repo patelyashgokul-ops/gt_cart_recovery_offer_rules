@@ -9,6 +9,8 @@
                 <field name="website_id"/>
                 <field name="company_id"/>
                 <field name="offer_id"/>
+                <field name="reminder_id" optional="show"/>
+                <field name="delivery_state" optional="show"/>
                 <field name="sale_order_id"/>
                 <field name="user_id"/>
                 <field name="new_state"/>
@@ -30,6 +32,9 @@
                         <field name="company_id"/>
                         <field name="website_id"/>
                         <field name="offer_id"/>
+                        <field name="reminder_id"/>
+                        <field name="previous_delivery_state"/>
+                        <field name="delivery_state"/>
                         <field name="sale_order_id"/>
                         <field name="previous_state"/>
                         <field name="new_state"/>

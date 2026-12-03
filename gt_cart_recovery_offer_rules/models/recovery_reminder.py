@@ -114,6 +114,10 @@ class RecoveryReminder(models.Model):
     def _schedule(self, order, result=None, offer=None, first=None):
         self.env['gt.cart.recovery.margin.engine']._check_actor(order)
         order._recovery_lock_cart()
+        # The parent write fence makes repeatable-read waiters restart their
+        # snapshot before checking the child uniqueness constraint.
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_lock_version = gt_recovery_lock_version + 1 WHERE id=%s', [order.id])
+        order.invalidate_recordset()
         episode = order.gt_recovery_episode or 'initial'
         kind = 'second' if first else 'first'
         existing = self.search([('sale_order_id', '=', order.id), ('abandonment_episode_key', '=', episode), ('reminder_type', '=', kind)], limit=1)

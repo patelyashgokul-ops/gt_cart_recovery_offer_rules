@@ -24,7 +24,7 @@
         <field name="arch" type="xml">
             <form create="0" edit="0" delete="0" duplicate="0">
                 <header><button name="action_revalidate" type="object" string="Revalidate Offer" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_cancel" type="object" string="Cancel Offer" invisible="state not in ('draft', 'active')" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_open_cart" type="object" string="Open Original Cart" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="state" widget="statusbar"/></header>
-                <sheet><div class="alert alert-info" role="status">Personal recovery credentials are issued only by controlled delivery code. Automated reminders are not enabled.</div>
+                <sheet><div class="alert alert-info" role="status">Personal recovery credentials are issued by controlled delivery code. Automation and customer emails require separate website activation and explicit recipient permission.</div>
                     <group string="Redemption and Checkout">
                         <field name="redemption_status"/><field name="token_issued_at"/><field name="token_revoked_at"/>
                         <field name="first_access_at"/><field name="last_access_at"/><field name="applied_at"/>
