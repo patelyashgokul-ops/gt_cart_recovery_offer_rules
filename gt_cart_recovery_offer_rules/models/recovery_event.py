@@ -92,6 +92,7 @@ class RecoveryEvent(models.Model):
             "event_type": event_type, "user_id": self.env.uid,
             "new_state": offer.state if event_type != "evaluation" else False,
             "reason_code": offer.exception_reason,
+            "episode_instrumented": True,
         })
 
     def _append_cart_result(self, order, result, offer=None):

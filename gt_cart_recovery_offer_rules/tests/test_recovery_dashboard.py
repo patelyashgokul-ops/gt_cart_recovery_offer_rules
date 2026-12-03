@@ -54,6 +54,7 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertEqual(counts['recovered'], 3)
         self.assertEqual(counts['conversion'], 30)
         self.assertEqual(counts['active'], 2)
+        self.assertEqual(data['limitations']['legacy_evaluation_records_without_episode_evidence'], 0)
         self.assertEqual(data['statuses'], {'active': 2, 'redeemed': 3, 'expired': 4, 'cancelled': 1, 'in_flight': 0})
         financial = data['financial'][0]
         for key, expected in [('recovered_revenue', 547.5), ('recovered_cost', 410),

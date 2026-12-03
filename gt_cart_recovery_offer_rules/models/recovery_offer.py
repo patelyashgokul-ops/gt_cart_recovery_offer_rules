@@ -181,6 +181,7 @@ class RecoveryOffer(models.Model):
                            'ineligible': 'ineligible'}[target],
             'user_id': self.env.uid, 'reason_code': reason,
             'previous_state': previous, 'new_state': target,
+            'episode_instrumented': True,
         })
 
     def _revalidate(self):
