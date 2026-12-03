@@ -575,15 +575,13 @@ class TestRecoveryAutomation(RecoveryCase):
         # fixture follow-ups in this rollback-only test to isolate candidate selection.
         self.env['website'].search([('send_abandoned_cart_followup', '=', True)]).write({'send_abandoned_cart_followup': False})
         unmanaged = self.make_website(self.company, enabled=False)
-        self.website.write({'send_abandoned_cart_followup': True, 'cart_abandoned_delay': 1})
-        unmanaged.write({'send_abandoned_cart_followup': True, 'cart_abandoned_delay': 1})
+        with freeze_time(fields.Datetime.now() - timedelta(hours=4)):
+            self.website.write({'send_abandoned_cart_followup': True, 'cart_abandoned_delay': 1})
+            unmanaged.write({'send_abandoned_cart_followup': True, 'cart_abandoned_delay': 1})
+            self.env.flush_all()
         managed_order = self.cart()
         unmanaged_order = self.make_cart(self.line(), website=unmanaged)
         before = fields.Datetime.now() - timedelta(hours=2)
-        # Native activation and date_order are explicit isolated fixtures.
-        self.env.cr.execute('UPDATE website SET send_abandoned_cart_email_activation_time=%s WHERE id IN %s',
-                            [before - timedelta(hours=1), tuple((self.website | unmanaged).ids)])
-        (self.website | unmanaged).invalidate_recordset()
         (managed_order | unmanaged_order).write({'date_order': before})
         with patch.object(type(self.env['ir.cron']), '_commit_progress', return_value=100):
             self.env['website']._cron_send_abandoned_cart_email()
