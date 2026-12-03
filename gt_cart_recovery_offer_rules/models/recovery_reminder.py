@@ -87,6 +87,8 @@ class RecoveryReminder(models.Model):
         self.check_access('read')
         if any(r.company_id not in self.env.companies for r in self):
             raise AccessError('The reminder company is outside the active companies.')
+        for reminder in self:
+            self.env['gt.cart.recovery.margin.engine']._check_actor(reminder.sale_order_id)
 
     def _lock(self):
         self.ensure_one()

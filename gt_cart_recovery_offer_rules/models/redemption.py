@@ -185,7 +185,7 @@ class RedemptionOffer(models.Model):
             ('offer_id', '=', self.id), ('state', 'in', ['pending', 'authorized', 'done', 'exception'])], limit=1)
 
     def _reminder_suppression(self):
-        """Phase 4 must call at queue time AND send time; no scheduler here."""
+        """Financial preflight; the delivery model adds activation/consent checks."""
         self.ensure_one()
         if self.state != 'active' or self.original_order_id.state not in ('draft', 'sent'):
             return 'suppressed'
@@ -197,8 +197,10 @@ class RedemptionOffer(models.Model):
             return 'deferred'
         if self.expires_at <= fields.Datetime.now():
             return 'suppressed'
+        if self.token_revoked_at or self.original_order_id._recovery_fingerprint() != self.cart_fingerprint:
+            return 'suppressed'
         result = self.env['gt.cart.recovery.service'].sudo()._evaluate(self.original_order_id.sudo(), prior_offer=self.sudo())
-        return 'allowed' if result['eligible'] else 'suppressed'
+        return 'allowed' if result['eligible'] and _number(result['approved_discount']) >= _number(self.approved_discount) else 'suppressed'
 
     def _current_redemption_result(self, exclude_transaction=None):
         order = self.original_order_id
