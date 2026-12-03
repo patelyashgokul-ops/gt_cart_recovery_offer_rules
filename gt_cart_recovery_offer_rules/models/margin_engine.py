@@ -15,7 +15,7 @@ def _number(value):
     if value is None or isinstance(value, bool):
         raise ValueError("Expected a number")
     number = Decimal(str(value))
-    if not number.is_finite() or not abs(number) <= Decimal("1e100"):
+    if not number.is_finite() or (number and not Decimal("1e-100") <= abs(number) <= Decimal("1e100")):
         raise ValueError("Number is outside the supported calculation range")
     return Fraction(number)
 
@@ -103,6 +103,8 @@ class RecoveryMarginEngine(models.AbstractModel):
         final_profit = final_revenue - cost
         if not approved or final_revenue <= 0 or final_profit < final_revenue * minimum:
             return self._result("no_discount_available", self.env._("No positive discount fits the margin and discount limits."), **snapshot)
+        if _number(float(approved)) != approved:
+            return self._result("unsupported_currency_precision", self.env._("The discount cannot be stored at the required currency precision."), **snapshot)
         return self._result("approved", self.env._("The discount satisfies the estimated margin and configured limits."), **(snapshot | {
             "approved_discount": approved, "estimated_final_revenue": final_revenue,
             "estimated_final_profit": final_profit,
@@ -138,6 +140,7 @@ class RecoveryMarginEngine(models.AbstractModel):
         # Odoo 20 selects rates strictly before the lookup date. Include the UTC quotation day.
         cutoff = fields.Date.add(rate_date, days=1)
         source_date = target_date = None
+        rate_ratio = Fraction(1)
         if base != target:
             rates = (base | target)._get_rates(company, cutoff)
             source_rate, source_date = rates[base.id]
@@ -146,16 +149,21 @@ class RecoveryMarginEngine(models.AbstractModel):
                     (source_date and source_date > rate_date) or
                     min(_number(source_rate), _number(target_rate)) <= 0):
                 raise ValueError("No historical exchange rate")
+            rate_ratio = _number(target_rate) / _number(source_rate)
         multiplier = _number(base._convert(1, target, company, cutoff, round=False))
         if multiplier <= 0:
             raise ValueError("Invalid exchange rate")
-        return multiplier, {
+        # Guard against float conversion favoring a discount at the currency boundary.
+        cost_multiplier = max(multiplier, rate_ratio)
+        limit_multiplier = min(multiplier, rate_ratio)
+        return cost_multiplier, limit_multiplier, {
             "date": str(rate_date), "lookup_date": str(cutoff), "company_id": company.id,
             "rate_company_id": company.root_id.id,
             "source_currency_id": base.id, "target_currency_id": target.id,
             "source_rate_date": str(source_date) if source_date else None,
             "target_rate_date": str(target_date) if target_date else None,
             "multiplier": float(multiplier),
+            "cost_multiplier": str(cost_multiplier), "limit_multiplier": str(limit_multiplier),
         }
 
     @api.model
@@ -172,7 +180,7 @@ class RecoveryMarginEngine(models.AbstractModel):
             return self._result("empty_cart", self.env._("The cart has no eligible product lines."))
 
         try:
-            multiplier, rate_context = self._rate_context(order)
+            cost_multiplier, limit_multiplier, rate_context = self._rate_context(order)
         except (ValueError, InvalidOperation, OverflowError, ZeroDivisionError, KeyError):
             return self._result("invalid_currency", self.env._("A valid historical exchange rate is required."))
 
@@ -203,13 +211,16 @@ class RecoveryMarginEngine(models.AbstractModel):
                 if (source_uom.parent_path.split("/")[0] != uom.parent_path.split("/")[0]
                         or min(_number(source_uom.factor), _number(uom.factor), unit_cost) <= 0):
                     raise ValueError("Invalid product cost or unit")
-                converted = _number(source_uom._compute_price(float(unit_cost), uom))
+                converted = max(
+                    _number(source_uom._compute_price(float(unit_cost), uom)),
+                    unit_cost * _number(uom.factor) / _number(source_uom.factor),
+                )
                 if converted <= 0:
                     raise ValueError("Invalid converted cost")
             except (ValueError, InvalidOperation, OverflowError, ZeroDivisionError):
                 return self._result("missing_cost", self.env._("A product lacks a positive cost in the cart company or uses an unsupported unit."))
             revenue += subtotal
-            cost += converted * quantity * multiplier
+            cost += converted * quantity * cost_multiplier
             fingerprint_lines.append([
                 line.id, product.id, uom.id, str(quantity), str(subtotal),
                 str(line_discount), sorted(line.tax_ids.ids),
@@ -219,7 +230,8 @@ class RecoveryMarginEngine(models.AbstractModel):
             order.currency_id.id, fingerprint_lines,
         ], separators=(",", ":")).encode()).hexdigest()
         return {
-            "revenue": revenue, "cost": cost, "multiplier": multiplier,
+            "revenue": revenue, "cost": cost, "cost_multiplier": cost_multiplier,
+            "limit_multiplier": limit_multiplier,
             "rate_context": rate_context, "cart_fingerprint": fingerprint,
             "categories": products.product_id.categ_id,
         }
@@ -255,7 +267,7 @@ class RecoveryMarginEngine(models.AbstractModel):
             rules &= rule.with_env(order.env)
         excluded = False
         for candidate in rules:
-            if amounts["revenue"] < _number(candidate.minimum_cart_amount) * amounts["multiplier"]:
+            if amounts["revenue"] < _number(candidate.minimum_cart_amount) * amounts["cost_multiplier"]:
                 continue
             if candidate.excluded_category_ids and order.env["product.category"].search_count([
                 ("id", "in", amounts["categories"].ids),
@@ -265,7 +277,7 @@ class RecoveryMarginEngine(models.AbstractModel):
                 continue
             minimum = candidate.minimum_margin_percent
             percentage = candidate.maximum_discount_percent
-            fixed = (_number(candidate.maximum_discount_amount) * amounts["multiplier"]
+            fixed = (_number(candidate.maximum_discount_amount) * amounts["limit_multiplier"]
                      if candidate.maximum_discount_amount_enabled else None)
             requested = amounts["revenue"] * _number(percentage) / 100 if requested_discount is None else requested_discount
             if prior_offer:
