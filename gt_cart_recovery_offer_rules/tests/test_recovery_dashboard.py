@@ -285,3 +285,15 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertFalse(order.transaction_ids)
         self.assertEqual(self.data()['counts']['recovered'], 0)
         self.assertEqual(self.data()['financial'], [])
+
+    def test_filter_option_search_is_bounded_and_authorized(self):
+        dashboard = self.env['gt.cart.recovery.dashboard'].with_user(self.reader)
+        options = dashboard.get_options('website_id', self.website.name)
+        self.assertIn(self.website.id, [row['id'] for row in options])
+        self.assertLessEqual(len(options), 51)
+        with self.assertRaises(ValidationError):
+            dashboard.get_options('res.users', '')
+        with self.assertRaises(ValidationError):
+            dashboard.get_options('website_id', 'x' * 101)
+        with self.assertRaises(AccessError):
+            dashboard.with_user(self.website.user_id).get_options('website_id', '')
