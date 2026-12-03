@@ -25,6 +25,7 @@
             <form create="0" edit="0" delete="0" duplicate="0">
                 <header><button name="action_revalidate" type="object" string="Revalidate Offer" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_cancel" type="object" string="Cancel Offer" invisible="state not in ('draft', 'active')" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_open_cart" type="object" string="Open Original Cart" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="state" widget="statusbar"/></header>
                 <sheet><div class="alert alert-info" role="status">Personal recovery credentials are issued by controlled delivery code. Automation and customer emails require separate website activation and explicit recipient permission.</div>
+                    <div class="oe_button_box" name="button_box"><button name="action_open_reminders" type="object" class="oe_stat_button" icon="fa-envelope" string="Reminders"/><button name="action_open_exceptions" type="object" class="oe_stat_button" icon="fa-exclamation-triangle" string="Exceptions" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/></div>
                     <group string="Redemption and Checkout">
                         <field name="redemption_status"/><field name="token_issued_at"/><field name="token_revoked_at"/>
                         <field name="first_access_at"/><field name="last_access_at"/><field name="applied_at"/>
@@ -54,6 +55,7 @@
                         <field name="cart_fingerprint"/>
                     </group>
                     <group string="Financial Evaluation" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                        <field name="issued_at"/><field name="issued_rule_name"/>
                         <field name="eligible_revenue" widget="monetary"/>
                         <field name="estimated_cost" widget="monetary"/>
                         <field name="original_gross_profit" widget="monetary"/>
@@ -69,6 +71,10 @@
                         <field name="estimated_final_revenue" widget="monetary"/>
                         <field name="estimated_final_profit" widget="monetary"/>
                         <field name="estimated_final_margin_percent"/>
+                    </group>
+                    <group string="Finalized recovery activity" groups="gt_cart_recovery_offer_rules.group_recovery_manager" invisible="state != 'redeemed'">
+                        <field name="financial_complete"/><field name="recovered_revenue"/><field name="recovered_cost"/><field name="recovered_profit"/><field name="recovered_discount"/><field name="margin_reduction"/><field name="fixed_cap_reduction"/>
+                        <div class="text-muted">Estimated gross product profit uses the finalized cost snapshot. It excludes shipping, fees, operating costs and returns. Later cancellations remain part of gross recovery activity.</div>
                     </group>
                     <group string="Offer Validity">
                         <field name="created_at"/>

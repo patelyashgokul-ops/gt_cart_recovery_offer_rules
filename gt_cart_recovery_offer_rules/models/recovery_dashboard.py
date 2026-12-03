@@ -93,7 +93,7 @@ class RecoveryDashboard(models.AbstractModel):
             ('redemption_status', 'not in', ['pending', 'authorized', 'completed', 'exception']),
             ('token_revoked_at', '=', False), ('original_order_id.state', '=', 'draft'),
             ('website_id.gt_cart_recovery_enabled', '=', True), ('rule_id.active', '=', True)]
-        events = scope('sale_order_id.currency_id') + dates('event_datetime') + [('abandonment_recorded', '=', True)]
+        events = scope('sale_order_id.currency_id') + dates('event_datetime')
         reminder = scope('sale_order_id.currency_id')
         exceptions = [(('sale_order_id.currency_id' if k == 'currency_id' else 'offer_id.rule_id' if k == 'rule_id' else k), op, v) for k, op, v in base]
         return {
@@ -101,7 +101,7 @@ class RecoveryDashboard(models.AbstractModel):
             'cohort_redeemed': (OFFER, issued + redeemed), 'active': (OFFER, active),
             'in_flight': (OFFER, scope() + [('state', '=', 'active'), ('redemption_status', 'in', ['pending', 'authorized', 'completed', 'exception'])]),
             'expiring': (OFFER, active + [('expires_at', '<=', fields.Datetime.add(fields.Datetime.now(), hours=24))]),
-            'abandoned': ('gt.cart.recovery.event', events),
+            'abandoned': ('gt.cart.recovery.event', events + [('abandonment_recorded', '=', True)]),
             'eligible': ('gt.cart.recovery.event', events + [('positive_episode', '=', True)]),
             'no_discount': ('gt.cart.recovery.event', events + [('no_discount_episode', '=', True)]),
             'sent': (REMINDER, reminder + dates('sent_at') + [('state', '=', 'sent')]),

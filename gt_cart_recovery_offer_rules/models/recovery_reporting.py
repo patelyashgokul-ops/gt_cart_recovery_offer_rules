@@ -11,6 +11,8 @@ class ReportingOffer(models.Model):
 
     issued_at = fields.Datetime(compute='_compute_issue_evidence', store=True, index=True)
     issued_rule_name = fields.Char(readonly=True)
+    reminder_ids = fields.One2many('gt.cart.recovery.reminder', 'offer_id', readonly=True)
+    exception_ids = fields.One2many('gt.cart.recovery.exception', 'offer_id', readonly=True, groups=MANAGER)
     financial_complete = fields.Boolean(compute='_compute_recovery_financials', store=True, groups=MANAGER)
     recovered_revenue = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
     recovered_cost = fields.Monetary(compute='_compute_recovery_financials', store=True, groups=MANAGER)
@@ -54,6 +56,20 @@ class ReportingOffer(models.Model):
             self._internal_update({'issued_rule_name': self.rule_id.name})
         return super()._transition(target, reason)
 
+    def action_open_reminders(self):
+        self.ensure_one()
+        self.check_access('read')
+        return {'type': 'ir.actions.act_window', 'name': 'Recovery reminders',
+            'res_model': 'gt.cart.recovery.reminder', 'view_mode': 'list,form', 'domain': [('offer_id', '=', self.id)]}
+
+    def action_open_exceptions(self):
+        self.ensure_one()
+        self.check_access('read')
+        if not self.env.user.has_group(MANAGER):
+            raise AccessError('Only Recovery Managers may review exceptions.')
+        return {'type': 'ir.actions.act_window', 'name': 'Recovery exceptions',
+            'res_model': 'gt.cart.recovery.exception', 'view_mode': 'list,form', 'domain': [('offer_id', '=', self.id)]}
+
 
 class ReportingEvent(models.Model):
     _inherit = 'gt.cart.recovery.event'
@@ -62,6 +78,7 @@ class ReportingEvent(models.Model):
     abandonment_recorded = fields.Boolean(readonly=True, index=True)
     positive_episode = fields.Boolean(readonly=True)
     no_discount_episode = fields.Boolean(readonly=True)
+    episode_instrumented = fields.Boolean(readonly=True)
 
 
 class ReportingOrder(models.Model):

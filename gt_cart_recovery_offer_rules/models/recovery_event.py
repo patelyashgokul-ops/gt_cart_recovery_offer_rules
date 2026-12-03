@@ -108,8 +108,13 @@ class RecoveryEvent(models.Model):
         if latest.evaluation_key == key:
             return latest
         identity = '%s:%s' % (order.id, order.gt_recovery_episode or 'initial')
-        recorded = bool(result.get('rule_id') and result.get('cart_fingerprint') and not self.search_count([
+        qualified = bool(result.get('rule_id') and result.get('cart_fingerprint'))
+        recorded = bool(qualified and not self.search_count([
             ('abandonment_identity', '=', identity), ('abandonment_recorded', '=', True)], limit=1))
+        positive = bool(qualified and result['eligible'] and result.get('approved_discount', 0) > 0
+            and not self.search_count([('abandonment_identity', '=', identity), ('positive_episode', '=', True)], limit=1))
+        no_discount = bool(qualified and result.get('reminder_eligible') and not self.search_count([
+            ('abandonment_identity', '=', identity), ('no_discount_episode', '=', True)], limit=1))
         ctx = {k: v for k, v in self.env.context.items() if not k.startswith('default_')}
         return super(RecoveryEvent, self.sudo().with_context(ctx)).create({
             'company_id': order.company_id.id, 'website_id': order.website_id.id,
@@ -118,8 +123,9 @@ class RecoveryEvent(models.Model):
             'event_type': 'technical_failure' if result.get('outcome') == 'failure' else ('evaluation' if result['eligible'] else 'ineligible'),
             'user_id': self.env.uid, 'reason_code': result['reason_code'],
             'message': result.get('reason_message'),
-            'abandonment_identity': identity if recorded else False,
+            'abandonment_identity': identity if qualified else False,
             'abandonment_recorded': recorded,
-            'positive_episode': recorded and result['eligible'] and result.get('approved_discount', 0) > 0,
-            'no_discount_episode': recorded and bool(result.get('reminder_eligible')),
+            'positive_episode': positive,
+            'no_discount_episode': no_discount,
+            'episode_instrumented': True,
         })
