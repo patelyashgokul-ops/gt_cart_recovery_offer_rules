@@ -75,6 +75,23 @@ class RedemptionOrder(models.Model):
             lines |= self.order_line.filtered(lambda line: line.is_delivery or line.is_downpayment)
         return lines
 
+    def _get_update_prices_lines(self):
+        lines = super()._get_update_prices_lines()
+        for order in self:
+            lines -= order._recovery_managed_lines()
+        return lines
+
+    def _recompute_taxes(self):
+        for order in self:
+            if not order._recovery_offer():
+                super(RedemptionOrder, order)._recompute_taxes()
+                continue
+            # Native checkout refreshes every line's taxes. The standard reward
+            # was already allocated for precise mapped tax groups; its frozen
+            # evidence must remain intact while commercial lines are refreshed.
+            commercial = (order.order_line - order._recovery_managed_lines()).filtered(lambda line: not line.display_type)
+            commercial.with_context(recompute_unit_price_on_tax_change=True)._compute_tax_ids()
+
     def _get_applied_coupon_codes(self):
         if self._recovery_offer():
             # Standard GA4 tracking must not receive the private managed code.

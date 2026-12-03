@@ -96,6 +96,15 @@ class TestRedemption(RecoveryCase):
         self.assertEqual(offer.approved_discount, 12.5)
         self.assertEqual(offer.estimated_cost, 150)
 
+    def test_native_checkout_refresh_preserves_managed_allocation(self):
+        self.product.list_price = 200
+        order, offer = self.applied()
+        before = offer._reward_signature()
+        self.assertFalse(order._update_cart_taxes_and_prices())
+        self.assertEqual(offer._reward_signature(), before)
+        self.assertEqual(order.amount_total, 187.5)
+        self.assertTrue(offer._validate_checkout())
+
     def test_expired_and_cancelled_never_apply(self):
         order, offer = self.issued()
         self.expire(offer)
