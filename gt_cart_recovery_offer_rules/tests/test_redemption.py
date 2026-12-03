@@ -333,11 +333,14 @@ class TestRedemption(RecoveryCase):
                 self.assertFalse(offer.redeemed_at)
 
     def test_original_identity_and_pricing_context_changes(self):
-        for kind in ('partner', 'pricelist', 'currency', 'fiscal_position', 'tax'):
+        for kind in ('partner', 'invoice_partner', 'shipping_partner', 'pricelist', 'currency', 'fiscal_position', 'tax'):
             with self.subTest(kind=kind):
                 order, offer = self.applied()
                 if kind == 'partner':
                     order.partner_id = self.env['res.partner'].create({'name': 'Different customer'})
+                elif kind in ('invoice_partner', 'shipping_partner'):
+                    field = 'partner_invoice_id' if kind == 'invoice_partner' else 'partner_shipping_id'
+                    order.write({field: self.env['res.partner'].create({'name': 'Different address identity'}).id})
                 elif kind == 'pricelist':
                     order.pricelist_id = self.env['product.pricelist'].create({'name': 'Different prices', 'currency_id': order.currency_id.id})
                 elif kind == 'currency':
