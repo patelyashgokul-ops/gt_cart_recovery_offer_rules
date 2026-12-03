@@ -4,3 +4,4 @@ from . import test_security
 from . import test_company_isolation
 from . import test_recovery_workflow
 from . import test_phase2_acceptance_gaps
+from . import test_redemption
