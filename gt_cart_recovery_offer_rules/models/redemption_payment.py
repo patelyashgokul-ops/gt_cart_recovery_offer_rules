@@ -2,7 +2,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.http import request
 
-from .redemption import RecoveryReservation, MESSAGE
+from .redemption import RecoveryReservation, MESSAGE, trusted, internal
 from .recovery_rule import MANAGER
 
 
@@ -29,6 +29,22 @@ class RedemptionPayment(models.Model):
     def _recovery_reservation(self):
         self.ensure_one()
         return self.env['gt.cart.recovery.reservation'].sudo().search([('transaction_id', '=', self.id)], limit=1)
+
+    def write(self, vals):
+        protected = {'amount', 'currency_id', 'partner_id', 'provider_id', 'payment_method_id',
+                     'sale_order_ids', 'operation', 'state'}
+        if protected & vals.keys() and not trusted(self.env):
+            for tx in self:
+                if tx._recovery_reservation() or tx.sale_order_ids.filtered(lambda order: order._recovery_offer()):
+                    raise AccessError('Recovery payment evidence cannot be edited directly.')
+            if vals.get('sale_order_ids'):
+                raise AccessError('Payment order associations cannot be edited directly.')
+        return super().write(vals)
+
+    def action_confirm(self):
+        if any(tx._recovery_reservation() for tx in self):
+            raise ValidationError('Recovery payments require verified payment evidence. Manual payment-state overrides are unavailable.')
+        return super().action_confirm()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -122,7 +138,7 @@ class RedemptionPayment(models.Model):
     def _process(self, payment_data):
         # Odoo validates provider signatures before queueing data and validates
         # the provider amount inside _process. Keep that standard evidence intact.
-        result = super()._process(payment_data)
+        result = super(RedemptionPayment, internal(self) if self._recovery_reservation() else self)._process(payment_data)
         if self._recovery_reservation():
             amount_data = self._extract_amount_data(payment_data)
             reservation = self._recovery_reservation()
