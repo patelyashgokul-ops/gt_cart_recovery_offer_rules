@@ -198,7 +198,7 @@ class TestRecoveryWorkflow(RecoveryCase):
         service = self.env['gt.cart.recovery.service']
         first = self.env[OFFER].browse(service._generate(cart)['offer_id'])
         first._transition('cancelled', 'Manager cancellation for test')
-        fake_request = SimpleNamespace(session={'sale_order_id': cart.id}, website=cart.website_id)
+        fake_request = SimpleNamespace(session={'sale_order_id': cart.id}, env=SimpleNamespace(website=cart.website_id))
         with patch.object(recovery_sale_order, 'request', fake_request):
             cart._recovery_touch_customer_activity()
         episode = cart.gt_recovery_episode

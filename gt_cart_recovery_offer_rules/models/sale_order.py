@@ -26,7 +26,7 @@ class SaleOrder(models.Model):
         for order in self:
             if (order.state == 'draft' and order.website_id
                     and request.session.get('sale_order_id') == order.id
-                    and request.website == order.website_id):
+                    and request.env.website == order.website_id):
                 super(SaleOrder, order).write({
                     'gt_recovery_activity_at': fields.Datetime.now(),
                     'gt_recovery_episode': uuid4().hex,
