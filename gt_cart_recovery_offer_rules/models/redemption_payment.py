@@ -32,6 +32,8 @@ class RedemptionPayment(models.Model):
         self.ensure_one()
         if self.provider_code == 'none' and not request:
             return  # Inert, non-HTTP test fixtures only.
+        if self.provider_code == 'none':
+            raise ValidationError('This payment method is unavailable for this order.')
         offer = self.sale_order_ids._recovery_offer()
         providers = self.env['payment.provider'].sudo()._find_available_providers(
             offer.company_id.id, self.partner_id.id, self.amount,

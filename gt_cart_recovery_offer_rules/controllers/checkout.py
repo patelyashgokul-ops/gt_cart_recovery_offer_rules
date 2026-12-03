@@ -9,7 +9,7 @@ class RecoveryCheckout(WebsiteSale):
         if order._recovery_offer():
             from ..models.payment_preparation import SUPPORTED_PROVIDERS
             providers = values.get('providers_sudo', request.env['payment.provider'])
-            allowed = providers.filtered(lambda provider: provider.code in SUPPORTED_PROVIDERS)
+            allowed = providers.filtered(lambda provider: provider.code in SUPPORTED_PROVIDERS - {'none'})
             values.update({'gt_recovery_payment': True, 'providers_sudo': allowed,
                            'tokens_sudo': request.env['payment.token'], 'allow_token_selection': False})
             methods = values.get('payment_methods_sudo', request.env['payment.method'])

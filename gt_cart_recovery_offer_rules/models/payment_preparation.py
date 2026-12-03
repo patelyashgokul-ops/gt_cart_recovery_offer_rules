@@ -6,6 +6,7 @@ import secrets
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.http.retrying import retrying
+from odoo.http import request
 
 from .redemption import internal, MESSAGE
 
@@ -63,7 +64,17 @@ def stream_preparation(registry, user_id, context, reservation_id, worker_key):
                 raise ValidationError(MESSAGE)
             tx = reservation.transaction_id
             buffer = DeferredProviderWrites(tx.id, tx.provider_id.id)
-            values = tx._recovery_provider_values(buffer)
+            # Native provider utilities/QWeb use request.env even after the
+            # dispatch cursor has closed. Bind only this fresh read-only env
+            # for preparation, then restore the dispatched request immediately.
+            previous_env = request.env if request else None
+            try:
+                if request:
+                    request.env = env
+                values = tx._recovery_provider_values(buffer)
+            finally:
+                if request:
+                    request.env = previous_env
         # Network phase has ended, its cursor and read snapshot are closed.
         with registry.cursor() as cr:
             env = api.Environment(cr, user_id, context)
@@ -90,6 +101,19 @@ class PreparationProvider(models.Model):
         if buffer:
             return buffer.defer(self, values)
         return super().write(values)
+
+    def _paypal_fetch_access_token(self):
+        # PayPal refreshes OAuth and writes its cache before making the actual
+        # API request. For a provider serving recovery transactions, keep that
+        # optional cache refresh in memory outside staged preparation as well:
+        # native return/webhook verification must not retain a provider row lock
+        # across its subsequent network request. Native auth/API logic is reused.
+        self.ensure_one()
+        if not preparation_buffer(self.env) and self.env['gt.cart.recovery.reservation'].sudo().search_count([
+                ('transaction_id.provider_id', '=', self.id)], limit=1):
+            provider = self.with_context(**{PREPARATION: DeferredProviderWrites(False, self.id)})
+            return super(PreparationProvider, provider)._paypal_fetch_access_token()
+        return super()._paypal_fetch_access_token()
 
 
 class PreparationReservation(models.Model):
