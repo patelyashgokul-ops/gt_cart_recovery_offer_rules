@@ -4,6 +4,7 @@
     <!-- Sequence 10 is reserved for a future dashboard. -->
     <menuitem id="menu_recovery_offers" name="Recovery Offers" parent="menu_cart_recovery"
               action="action_recovery_offers" sequence="20"/>
+    <menuitem id="menu_recovery_reminders" name="Recovery Reminders" parent="menu_cart_recovery" action="action_recovery_reminders" sequence="25"/>
     <menuitem id="menu_recovery_exceptions" name="Exceptions" parent="menu_cart_recovery"
               action="action_recovery_exceptions" sequence="30"/>
     <menuitem id="menu_recovery_history" name="Recovery History" parent="menu_cart_recovery"
@@ -12,4 +13,5 @@
     <menuitem id="menu_recovery_rules" name="Recovery Rules" parent="menu_recovery_configuration"
               action="action_recovery_rules" sequence="10"/>
 <menuitem id="menu_recovery_evaluate" name="Evaluate Website Cart" parent="menu_cart_recovery" action="action_recovery_evaluate" groups="gt_cart_recovery_offer_rules.group_recovery_manager" sequence="15"/>
+    <menuitem id="menu_recovery_consents" name="Communication Permissions" parent="menu_recovery_configuration" action="action_recovery_consents" groups="gt_cart_recovery_offer_rules.group_recovery_manager" sequence="20"/>
 </odoo>

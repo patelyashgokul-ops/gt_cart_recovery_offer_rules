@@ -1,0 +1,70 @@
+<odoo>
+    <record id="view_recovery_reminder_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.reminder.list</field><field name="model">gt.cart.recovery.reminder</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="state in ('failed','delivery_uncertain')" decoration-success="state == 'sent'">
+                <field name="reference"/><field name="customer_id"/><field name="website_id"/>
+                <field name="offer_id"/><field name="reminder_type"/><field name="communication_mode"/>
+                <field name="scheduled_at"/><field name="queued_at" optional="show"/><field name="sent_at" optional="show"/>
+                <field name="state" widget="badge"/><field name="attempt_count"/>
+                <field name="failure_reason_code" optional="show"/><field name="suppression_reason" optional="show"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_recovery_reminder_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.reminder.form</field><field name="model">gt.cart.recovery.reminder</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <header>
+                    <button name="action_queue" type="object" string="Queue Due Reminder" invisible="state != 'pending'" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    <button name="action_retry" type="object" string="Retry Known Failure" invisible="state != 'failed'" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    <button name="action_cancel" type="object" string="Cancel" invisible="state not in ('pending','queued','failed')" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-info" invisible="state != 'delivery_uncertain'">External mail acceptance is uncertain. Automatic retry is blocked. Review server evidence before any further customer contact.</div>
+                    <div class="alert alert-info" invisible="state != 'sent'">The outgoing mail operation succeeded. This does not confirm inbox delivery.</div>
+                    <group string="Reminder Information"><field name="reference"/><field name="customer_id"/><field name="website_id"/><field name="company_id"/><field name="rule_id"/><field name="reminder_type"/><field name="communication_mode"/></group>
+                    <group string="Scheduling"><field name="scheduled_at"/><field name="expires_at"/><field name="abandonment_episode_key"/></group>
+                    <group string="Delivery Status"><field name="recipient_snapshot" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="queued_at"/><field name="handoff_at"/><field name="sent_at"/><field name="cancelled_at"/><field name="suppression_reason"/></group>
+                    <group string="Retry Information"><field name="attempt_count"/><field name="next_retry_at"/><field name="failed_at"/><field name="failure_reason_code"/><field name="failure_summary"/><field name="retry_exhausted"/></group>
+                    <group string="Related Recovery Offer"><field name="offer_id"/><field name="sale_order_id"/>
+                        <button name="action_open_offer" type="object" string="Open Offer" invisible="not offer_id" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                        <button name="action_open_cart" type="object" string="Open Cart" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    </group>
+                    <notebook><page string="Audit History"><field name="event_ids"/></page></notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_recovery_reminder_search" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.reminder.search</field><field name="model">gt.cart.recovery.reminder</field>
+        <field name="arch" type="xml"><search>
+            <field name="reference"/><field name="customer_id"/><field name="website_id"/><field name="company_id"/><field name="rule_id"/>
+            <filter name="pending" string="Pending" domain="[('state','=','pending')]"/>
+            <filter name="queued" string="Queued" domain="[('state','=','queued')]"/>
+            <filter name="sent" string="Sent" domain="[('state','=','sent')]"/>
+            <filter name="failed" string="Failed" domain="[('state','=','failed')]"/>
+            <filter name="uncertain" string="Delivery uncertain" domain="[('state','=','delivery_uncertain')]"/>
+            <filter name="suppressed" string="Suppressed" domain="[('state','=','suppressed')]"/>
+            <filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+            <separator/>
+            <filter name="first" string="First reminder" domain="[('reminder_type','=','first')]"/>
+            <filter name="second" string="Second reminder" domain="[('reminder_type','=','second')]"/>
+            <filter name="exhausted" string="Retry exhausted" domain="[('retry_exhausted','=',True)]"/>
+            <filter name="date" string="Scheduled date" date="scheduled_at"/>
+            <group><filter name="website" string="Website" context="{'group_by':'website_id'}"/><filter name="company" string="Company" context="{'group_by':'company_id'}"/><filter name="state" string="State" context="{'group_by':'state'}"/><filter name="type" string="Reminder type" context="{'group_by':'reminder_type'}"/><filter name="mode" string="Communication mode" context="{'group_by':'communication_mode'}"/></group>
+        </search></field>
+    </record>
+    <record id="action_recovery_reminders" model="ir.actions.act_window"><field name="name">Recovery Reminders</field><field name="res_model">gt.cart.recovery.reminder</field><field name="view_mode">list,form</field></record>
+    <record id="view_recovery_consent_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.consent.list</field><field name="model">gt.cart.recovery.consent</field>
+        <field name="arch" type="xml"><list editable="bottom" delete="0"><field name="website_id"/><field name="company_id"/><field name="partner_id"/><field name="email"/><field name="allowed"/><field name="evidence"/></list></field>
+    </record>
+    <record id="action_recovery_consents" model="ir.actions.act_window"><field name="name">Communication Permissions</field><field name="res_model">gt.cart.recovery.consent</field><field name="view_mode">list</field></record>
+    <record id="recovery_offer_reminder_button" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.reminder</field><field name="model">gt.cart.recovery.offer</field><field name="inherit_id" ref="view_recovery_offer_form"/>
+        <field name="arch" type="xml"><xpath expr="//header" position="inside"><button name="action_queue_first_reminder" type="object" string="Queue First Reminder" invisible="state != 'active'" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/></xpath></field>
+    </record>
+</odoo>

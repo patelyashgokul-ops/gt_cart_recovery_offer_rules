@@ -1,0 +1,89 @@
+<odoo noupdate="1">
+<record id="mail_recovery_first" model="mail.template">
+        <field name="name">Cart Recovery: First</field>
+        <field name="model_id" ref="model_gt_cart_recovery_reminder"/>
+        <field name="subject">Your cart is waiting - enjoy your exclusive offer</field>
+        <field name="lang">{{ object.customer_id.lang }}</field>
+        <field name="auto_delete" eval="True"/>
+        <field name="body_html" type="html">
+            <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
+                    <tr><td style="padding:28px;">
+                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <p>Hello <t t-out="object.customer_id.name"/>,</p>
+                        <p>You still have items waiting in your shopping cart.</p>
+                        <t t-if="object.communication_mode == 'discount'">
+                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
+                            <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
+                            <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
+                        </t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
+                        <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
+                        <hr style="border:0;border-top:1px solid #e4e7eb;"/>
+                        <p style="font-size:12px;color:#596575;"><t t-out="object.company_id.name"/><br/>You can <a t-att-href="ctx.get('recovery_stop_url')">stop recovery messages from this store</a>.</p>
+                    </td></tr>
+                </table>
+            </div>
+        </field>
+    </record>
+<record id="mail_recovery_second" model="mail.template">
+        <field name="name">Cart Recovery: Second</field>
+        <field name="model_id" ref="model_gt_cart_recovery_reminder"/>
+        <field name="subject">A reminder: your cart offer expires soon</field>
+        <field name="lang">{{ object.customer_id.lang }}</field>
+        <field name="auto_delete" eval="True"/>
+        <field name="body_html" type="html">
+            <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
+                    <tr><td style="padding:28px;">
+                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <p>Hello <t t-out="object.customer_id.name"/>,</p>
+                        <p>You still have items waiting in your shopping cart.</p>
+                        <t t-if="object.communication_mode == 'discount'">
+                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
+                            <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
+                            <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
+                        </t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
+                        <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
+                        <hr style="border:0;border-top:1px solid #e4e7eb;"/>
+                        <p style="font-size:12px;color:#596575;"><t t-out="object.company_id.name"/><br/>You can <a t-att-href="ctx.get('recovery_stop_url')">stop recovery messages from this store</a>.</p>
+                    </td></tr>
+                </table>
+            </div>
+        </field>
+    </record>
+<record id="mail_recovery_no_discount" model="mail.template">
+        <field name="name">Cart Recovery: No Discount</field>
+        <field name="model_id" ref="model_gt_cart_recovery_reminder"/>
+        <field name="subject">Your shopping cart is waiting for you</field>
+        <field name="lang">{{ object.customer_id.lang }}</field>
+        <field name="auto_delete" eval="True"/>
+        <field name="body_html" type="html">
+            <div style="background:#ffffff;color:#243040;font-family:Arial,sans-serif;padding:16px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:auto;border:1px solid #e4e7eb;border-radius:8px;">
+                    <tr><td style="padding:28px;">
+                        <h2 style="margin:0 0 24px;font-size:22px;"><t t-out="object.website_id.name"/></h2>
+                        <p>Hello <t t-out="object.customer_id.name"/>,</p>
+                        <p>You still have items waiting in your shopping cart.</p>
+                        <t t-if="object.communication_mode == 'discount'">
+                            <p>Complete your purchase and enjoy your exclusive recovery offer:</p>
+                            <p style="font-size:28px;font-weight:bold;margin:20px 0;"><t t-out="ctx.get('recovery_amount')"/></p>
+                            <p>Offer expires: <strong t-out="ctx.get('recovery_expiry')"/></p>
+                            <p style="font-size:13px;">Valid for your original cart, subject to its continued eligibility. This offer can only be used once and cannot be combined with other promotions.</p>
+                        </t>
+                        <t t-else=""><p>Return to your cart when you are ready to complete your purchase. This reminder does not include a discount.</p></t>
+                        <p style="margin:28px 0;"><a t-att-href="ctx.get('recovery_url')" style="display:inline-block;background:#174b42;color:white;padding:14px 24px;border-radius:4px;text-decoration:none;">Return to Your Cart</a></p>
+                        <p>Thank you,<br/><t t-out="object.website_id.name"/></p>
+                        <hr style="border:0;border-top:1px solid #e4e7eb;"/>
+                        <p style="font-size:12px;color:#596575;"><t t-out="object.company_id.name"/><br/>You can <a t-att-href="ctx.get('recovery_stop_url')">stop recovery messages from this store</a>.</p>
+                    </td></tr>
+                </table>
+            </div>
+        </field>
+    </record>
+</odoo>

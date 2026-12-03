@@ -30,4 +30,6 @@
             </main>
         </t>
     </template>
+<template id="recovery_stop_confirm" name="Stop recovery messages"><t t-call="website.layout"><div class="container py-5"><h1>Stop recovery messages</h1><p>Confirm that you want to stop cart recovery messages from this store.</p><form method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><button class="btn btn-primary" type="submit">Stop recovery messages</button></form></div></t></template>
+<template id="recovery_stop_done" name="Recovery preferences updated"><t t-call="website.layout"><div class="container py-5"><h1>Preferences updated</h1><p>Valid recovery message permissions for this store have been withdrawn.</p></div></t></template>
 </odoo>

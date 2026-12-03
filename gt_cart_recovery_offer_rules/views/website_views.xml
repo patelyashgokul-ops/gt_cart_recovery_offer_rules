@@ -8,6 +8,11 @@
                 <block title="Cart Recovery" id="gt_cart_recovery_settings" invisible="not website_id" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
                     <setting string="Enable Cart Recovery Offer Rules" help="Apply the recovery policy configured for the selected website.">
                         <field name="gt_cart_recovery_enabled"/>
+                        <div class="alert alert-warning">Before activation, review this website's Recovery Rules: first reminder after the abandonment delay; optional second reminder after a successful first send; validity fixed at offer issuance. Automation owns native abandoned-cart reminders for this website. Automatic emails are sent only when separately enabled and explicit recipient permission is recorded. Existing carts are excluded on each activation. Disabling stops queued custom messages.</div>
+                        <field name="gt_recovery_automation_enabled"/>
+                        <field name="gt_recovery_email_enabled"/>
+                        <field name="gt_recovery_activated_at"/>
+                        <field name="gt_recovery_last_processed_at"/>
                         <button name="action_gt_recovery_rules" type="object" string="Recovery Rules"
                                 class="btn-link" invisible="not website_id"/>
                     </setting>
@@ -23,6 +28,11 @@
             <xpath expr="//group[@name='domain']" position="after">
                 <group string="Cart Recovery" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
                     <field name="gt_cart_recovery_enabled"/>
+                        <div class="alert alert-warning">Before activation, review this website's Recovery Rules: first reminder after the abandonment delay; optional second reminder after a successful first send; validity fixed at offer issuance. Automation owns native abandoned-cart reminders for this website. Automatic emails are sent only when separately enabled and explicit recipient permission is recorded. Existing carts are excluded on each activation. Disabling stops queued custom messages.</div>
+                        <field name="gt_recovery_automation_enabled"/>
+                        <field name="gt_recovery_email_enabled"/>
+                        <field name="gt_recovery_activated_at"/>
+                        <field name="gt_recovery_last_processed_at"/>
                     <button name="action_gt_recovery_rules" type="object" string="Recovery Rules" class="btn-link"/>
                 </group>
             </xpath>
