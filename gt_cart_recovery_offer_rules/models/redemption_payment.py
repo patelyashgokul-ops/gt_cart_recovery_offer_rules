@@ -12,14 +12,21 @@ class RedemptionPayment(models.Model):
     def _get_processing_values(self):
         self.ensure_one()
         if self._recovery_reservation():
-            # Odoo provider preparation may perform HTTP within this transaction.
-            # Only an inert test provider is supported until
-            # a separate committed reservation/processing request is implemented.
-            if self.provider_code != 'none' or self.operation == 'online_token':
-                raise ValidationError('Online payment for this recovery offer is temporarily unavailable. Please contact the store.')
+            from .payment_preparation import SUPPORTED_PROVIDERS
+            if self.provider_code not in SUPPORTED_PROVIDERS or self.operation == 'online_token' or self.tokenize:
+                raise ValidationError('This payment method is not supported for this recovery offer.')
             if not self._recovery_sync():
                 raise ValidationError(MESSAGE)
+            # The initial request creates only the durable reservation. Native
+            # provider processing happens in the separately claimed POST body.
+            if self.provider_code != 'none' or request:
+                return {'gt_recovery_prepare': True, 'transaction_id': self.id, 'state': self.state}
         return super()._get_processing_values()
+
+    def _recovery_provider_values(self, buffer):
+        from .payment_preparation import PREPARATION
+        tx = internal(self).with_context(**{PREPARATION: buffer})
+        return super(RedemptionPayment, tx)._get_processing_values()
 
     def _charge_with_token(self):
         if any(tx._recovery_reservation() for tx in self):
@@ -31,8 +38,13 @@ class RedemptionPayment(models.Model):
         return self.env['gt.cart.recovery.reservation'].sudo().search([('transaction_id', '=', self.id)], limit=1)
 
     def write(self, vals):
+        from .payment_preparation import preparation_buffer
+        buffer = preparation_buffer(self.env)
+        if buffer:
+            return buffer.defer(self, vals)
         protected = {'amount', 'currency_id', 'partner_id', 'provider_id', 'payment_method_id',
-                     'sale_order_ids', 'operation', 'state'}
+                     'sale_order_ids', 'operation', 'state', 'reference', 'provider_reference',
+                     'source_transaction_id', 'token_id', 'tokenize', 'capture_manually'}
         if protected & vals.keys() and not trusted(self.env):
             self.check_access('write')
             for tx in self:
@@ -75,6 +87,9 @@ class RedemptionPayment(models.Model):
                     raise AccessError(MESSAGE)
             elif not (self.env.su or self.env.user.has_group(MANAGER)):
                 raise AccessError(MESSAGE)
+            from .payment_preparation import SUPPORTED_PROVIDERS
+            if tx.provider_code not in SUPPORTED_PROVIDERS or tx.operation == 'online_token' or tx.tokenize or tx.provider_reference:
+                raise ValidationError('This payment method is not supported for this recovery offer.')
             snapshot = offer._validate_checkout(exclude_transaction=tx)
             if (tx.company_id != offer.company_id or tx.currency_id != offer.currency_id
                     or tx.partner_id != order.partner_invoice_id
@@ -154,7 +169,9 @@ class RedemptionPayment(models.Model):
                     not amount_data.get('amount') or not amount_data.get('currency_code')
                     or self.currency_id.compare_amounts(amount_data['amount'], reservation.amount)
                     or amount_data['currency_code'] != reservation.currency_id.name)) or (
-                    amount_data is None and self.state in ('authorized', 'done')):
+                    amount_data is None and self.state in ('authorized', 'done')
+                    and self.provider_code not in ('custom', 'demo')) or (
+                    self.provider_code != 'none' and reservation.preparation_state not in ('started', 'ready')):
                 reservation.offer_id._lock_redemption()
                 reservation._set_state('exception')
                 reservation.offer_id._internal_update({'redemption_status': 'exception', 'exception_reason': 'PROVIDER_AMOUNT_RECONCILIATION_EXCEPTION'})

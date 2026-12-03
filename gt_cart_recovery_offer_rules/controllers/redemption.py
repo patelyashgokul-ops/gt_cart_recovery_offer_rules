@@ -1,14 +1,44 @@
 import hashlib
 import hmac
+import json
 
 from odoo import fields, http
 from odoo.http import request
 from odoo.exceptions import ValidationError
 from odoo.tools import format_amount, format_datetime
 from odoo.addons.website_sale.controllers.payment import PaymentPortal
+from ..models.payment_preparation import stream_preparation
 
 
 class RecoveryRedemption(http.Controller):
+    @http.route('/shop/cart/recovery/payment/prepare', type='http', auth='public', website=True,
+                methods=['POST'], csrf=True, sitemap=False)
+    def prepare_payment(self, transaction_id=None, **kwargs):
+        offer = self._session_offer()
+        if not offer or not isinstance(transaction_id, str) or not transaction_id.isdecimal() or len(transaction_id) > 12:
+            return request.make_json_response({'state': 'error', 'state_message': 'This recovery payment is unavailable.'}, status=404)
+        reservation = request.env['gt.cart.recovery.reservation'].sudo().search([
+            ('offer_id', '=', offer.id), ('transaction_id', '=', int(transaction_id))], limit=1)
+        if not reservation:
+            return request.make_json_response({'state': 'error', 'state_message': 'This recovery payment is unavailable.'}, status=404)
+        try:
+            with request.env.cr.savepoint():
+                worker_key = reservation._claim_preparation()
+        except ValidationError:
+            if reservation._cancel_uninitiated():
+                offer._invalidate_applied('CHECKOUT_REJECTED')
+            return request.make_json_response({'state': 'error', 'state_message':
+                'This recovery payment is unavailable. Please review your cart before trying again.'}, status=409)
+        # Native HTTP commits/closes the claim transaction before iterating this
+        # streamed response. The iterator owns fresh read-only/network and
+        # persistence cursor boundaries, and captures no request/record objects.
+        context = {'allowed_company_ids': [offer.company_id.id], 'website_id': offer.website_id.id,
+                   'lang': request.env.lang}
+        response = request.make_response(stream_preparation(request.env.registry, request.env.uid,
+            context, reservation.id, worker_key), headers=[('Content-Type', 'application/json'),
+            ('Cache-Control', 'no-store, private'), ('Referrer-Policy', 'no-referrer'),
+            ('X-Content-Type-Options', 'nosniff')])
+        return response
     def _response(self, values=None, status=200):
         response = request.render('gt_cart_recovery_offer_rules.recovery_landing', values or {'message': 'This recovery offer is unavailable.'}, status=status)
         response.headers.update({
@@ -119,8 +149,21 @@ class RecoveryPaymentPortal(PaymentPortal):
             if authorized != offer:
                 raise ValidationError('This recovery offer is unavailable. Please review your cart.')
             try:
+                existing = offer._protected_reservation()
+                if existing and existing.preparation_state == 'reserved' and existing.transaction_id.state == 'draft':
+                    tx = existing.transaction_id
+                    # Resume only the same unchanged provider/method/amount.
+                    if (kwargs.get('provider_id') != tx.provider_id.id
+                            or kwargs.get('payment_method_id') != tx.payment_method_id.id
+                            or kwargs.get('flow') != tx.operation.removeprefix('online_')
+                            or amount is not None and tx.currency_id.compare_amounts(float(amount), existing.amount)):
+                        raise ValidationError('Please resume the original payment attempt.')
+                    offer._validate_checkout(exclude_transaction=tx, reservation=existing)
+                    return tx._get_processing_values()
                 offer._validate_checkout()
             except ValidationError:
+                if existing and existing._cancel_uninitiated():
+                    existing = False
                 if not offer._protected_reservation():
                     offer._invalidate_applied('CHECKOUT_REJECTED')
                 offer._audit_redemption('checkout_rejected', 'CHECKOUT_REJECTED', once=True)

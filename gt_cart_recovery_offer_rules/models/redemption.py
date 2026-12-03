@@ -296,10 +296,11 @@ class RedemptionOffer(models.Model):
                 or self._reward_signature() != self.application_snapshot['reward_signature']):
             raise ValidationError(MESSAGE)
 
-    def _validate_checkout(self, exclude_transaction=None):
+    def _validate_checkout(self, exclude_transaction=None, reservation=None):
         self.ensure_one()
         self._lock_redemption()
-        if not self.applied_at or self._protected_reservation():
+        protected = self._protected_reservation()
+        if not self.applied_at or (protected and protected != reservation):
             raise ValidationError(MESSAGE)
         result = self._current_redemption_result(exclude_transaction=exclude_transaction)
         self._validate_reward_snapshot()

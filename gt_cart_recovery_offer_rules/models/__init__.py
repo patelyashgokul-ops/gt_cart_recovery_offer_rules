@@ -11,3 +11,4 @@ from . import redemption
 from . import recovery_loyalty
 from . import redemption_order
 from . import redemption_payment
+from . import payment_preparation
