@@ -271,3 +271,17 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertEqual(self.data()['counts']['abandoned'], 1)
         self.assertEqual(self.data()['counts']['eligible'], 1)
         self.assertEqual(self.data()['counts']['no_discount'], 1)
+
+    def test_unsafe_cost_revalidation_creates_exception_without_revenue(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        self.product.standard_price = 180
+        result = offer._revalidate()
+        self.assertFalse(result['eligible'])
+        case = self.env['gt.cart.recovery.exception'].search([
+            ('offer_id', '=', offer.id), ('reason_code', '=', 'CHECKOUT_REJECTED')])
+        self.assertEqual(len(case), 1)
+        self.assertEqual(case.category, 'financial')
+        self.assertFalse(order.transaction_ids)
+        self.assertEqual(self.data()['counts']['recovered'], 0)
+        self.assertEqual(self.data()['financial'], [])

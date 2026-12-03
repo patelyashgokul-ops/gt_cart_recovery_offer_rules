@@ -244,7 +244,8 @@ class RecoveryDashboard(models.AbstractModel):
     @api.model
     def get_action(self, metric, filters=None):
         domains, _ = self._domains(filters)
-        if metric not in domains or (metric == 'exceptions' and not self.env.user.has_group(MANAGER)):
+        if metric not in domains or (metric in ('exceptions', 'margin_exceptions', 'payment_exceptions', 'financial')
+                and not self.env.user.has_group(MANAGER)):
             raise AccessError('This dashboard drill-down is not available.')
         model, domain = domains[metric]
         if metric in ('abandoned', 'recovered'):
