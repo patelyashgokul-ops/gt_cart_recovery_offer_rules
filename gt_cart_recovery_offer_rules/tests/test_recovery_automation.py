@@ -1,0 +1,433 @@
+"""Phase 4 integration tests; external SMTP is isolated at transport only."""
+from datetime import timedelta
+from unittest.mock import patch, MagicMock
+from urllib.parse import urlsplit, parse_qs
+import re
+
+from freezegun import freeze_time
+from odoo import fields
+from odoo.exceptions import AccessError, ValidationError, UserError
+from .common import RecoveryCase, OFFER
+from ..models.recovery_mail import RecoveryMail, mail_internal, MAIL_CAPABILITY, HANDOFF_KEY
+
+REMINDER = 'gt.cart.recovery.reminder'
+AUTOMATION = 'gt.cart.recovery.automation'
+
+
+class TestRecoveryAutomation(RecoveryCase):
+    def setUp(self):
+        super().setUp()
+        self.customer.email = 'recovery@example.test'
+        self.product.standard_price = 150
+        self.company.email = 'store@example.test'
+        self.website.domain = 'https://recovery.example.test'
+        self.rule.write({'maximum_discount_percent': 15, 'second_reminder_enabled': True})
+        with freeze_time(fields.Datetime.now() - timedelta(hours=4)):
+            self.website.write({'gt_recovery_automation_enabled': True, 'gt_recovery_email_enabled': True})
+        self.env['gt.cart.recovery.consent'].create({
+            'website_id': self.website.id, 'company_id': self.company.id,
+            'partner_id': self.customer.id, 'email': self.customer.email,
+            'allowed': True, 'evidence': 'Isolated test explicit permission'})
+
+    def cart(self):
+        cart = self.make_cart(self.line(price=200))
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at=%s WHERE id=%s',
+                            [fields.Datetime.now() - timedelta(hours=3), cart.id])
+        cart.invalidate_recordset()
+        return cart
+
+    def reminder(self, cart=None):
+        cart = cart or self.cart()
+        result = self.env['gt.cart.recovery.service']._generate(cart)
+        offer = self.env[OFFER].browse(result.get('offer_id'))
+        return self.env[REMINDER]._schedule(cart, result=result, offer=offer)
+
+    def deliver(self, reminder, fail_connection=False, transport_error=None):
+        mail = mail_internal(reminder.mail_id)
+        self.assertTrue(mail._recovery_claim())
+        transport = MagicMock()
+        with patch.object(type(self.env['ir.mail_server']), '_disable_send', return_value=False), \
+             patch.object(type(self.env['ir.mail_server']), '_connect__', side_effect=ConnectionRefusedError() if fail_connection else None, return_value=transport), \
+             patch.object(type(self.env['ir.mail_server']), 'send_email', side_effect=transport_error, return_value='<isolated@example.test>'):
+            super(RecoveryMail, mail.with_context(**{HANDOFF_KEY: MAIL_CAPABILITY})).send()
+        return mail
+
+    def test_detection_generation_and_idempotence(self):
+        cart = self.cart()
+        self.env[AUTOMATION]._cron_detect()
+        reminder = self.env[REMINDER].search([('sale_order_id', '=', cart.id)])
+        self.assertEqual(len(reminder), 1)
+        self.assertEqual(reminder.offer_id.approved_discount, 12.5)
+        self.assertEqual(reminder.offer_id.estimated_final_revenue, 187.5)
+        self.assertEqual(reminder.offer_id.estimated_final_profit, 37.5)
+        self.env[AUTOMATION]._cron_detect()
+        self.assertEqual(len(self.env[REMINDER].search([('sale_order_id', '=', cart.id)])), 1)
+
+    def test_recent_disabled_and_historical_carts(self):
+        cart = self.make_cart(self.line(price=200))
+        self.env[AUTOMATION]._cron_detect()
+        self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', cart.id)]))
+        old = self.cart()
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at=%s WHERE id=%s', [self.website.gt_recovery_activated_at - timedelta(seconds=1), old.id])
+        old.invalidate_recordset()
+        self.env[AUTOMATION]._cron_detect()
+        self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', old.id)]))
+        self.website.gt_recovery_automation_enabled = False
+        disabled = self.cart()
+        self.env[AUTOMATION]._cron_detect()
+        self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', disabled.id)]))
+
+    def test_disabled_rule(self):
+        self.rule.active = False
+        cart = self.cart()
+        self.env[AUTOMATION]._cron_detect()
+        self.assertFalse(self.env[REMINDER].search([('sale_order_id', '=', cart.id)]))
+
+    def test_batch_progress(self):
+        carts = [self.cart() for _ in range(3)]
+        # Restrict unrelated fixture websites without changing native settings.
+        self.env['sale.order'].search([('id', 'not in', [c.id for c in carts])]).filtered(lambda o: o.website_id == self.website)
+        for _ in range(4):
+            self.env[AUTOMATION]._cron_detect(limit=1)
+        self.assertTrue(all(self.env[REMINDER].search([('sale_order_id', '=', c.id)]) for c in carts))
+        with self.assertRaises(ValueError):
+            self.env[AUTOMATION]._cron_detect(limit=1000)
+
+    def test_render_actual_discount_expiry_domain_and_private_data(self):
+        reminder = self.reminder()
+        reminder.action_queue()
+        mail = reminder.mail_id
+        self.assertEqual(reminder.state, 'queued')
+        self.assertFalse(reminder.sent_at)
+        self.assertIn('12.50', mail.body_html)
+        self.assertIn('UTC', mail.body_html)
+        self.assertIn(str(reminder.expires_at.year), mail.body_html)
+        self.assertIn('https://recovery.example.test/shop/cart/recovery/', mail.body_html)
+        self.assertNotIn('150.00', mail.body_html)
+        self.assertNotIn('margin', mail.body_html.lower())
+        self.assertEqual(mail.email_to, self.customer.email)
+        self.assertIn(self.company.email, mail.email_from)
+        self.assertFalse(mail.model)
+        self.assertFalse(mail.res_id)
+        mail_id = mail.id
+        reminder.action_queue()
+        self.assertEqual(reminder.mail_id.id, mail_id)
+        self.assertEqual(self.reminder(reminder.sale_order_id), reminder)
+
+    def test_native_send_success_before_auto_delete(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail = self.deliver(reminder)
+        self.assertEqual(reminder.state, 'sent')
+        self.assertTrue(reminder.sent_at)
+        self.assertEqual(reminder.attempt_count, 1)
+        self.assertFalse(mail.exists())
+        self.assertFalse(reminder.mail_id)
+        self.assertTrue(reminder.event_ids.filtered(lambda e: e.reason_code == 'FIRST_SENT'))
+
+    def test_second_timing_original_incentive_and_links(self):
+        first = self.reminder()
+        first._queue()
+        first_body = first.mail_id.body_html
+        raw = re.search(r'/shop/cart/recovery/([A-Za-z0-9_-]{43})\?', first_body).group(1)
+        token = first.sale_order_id.access_token
+        self.deliver(first)
+        second = self.env[REMINDER]._schedule(first.sale_order_id, first=first)
+        self.assertEqual(second.scheduled_at, first.sent_at + timedelta(hours=24))
+        self.assertEqual(second.expires_at, first.expires_at)
+        self.assertEqual(second.offer_id, first.offer_id)
+        second._queue()
+        self.assertFalse(second.mail_id)
+        with freeze_time(second.scheduled_at + timedelta(seconds=1)):
+            second._queue()
+            self.assertEqual(second.state, 'queued')
+            self.assertEqual(second.offer_id.approved_discount, 12.5)
+            self.assertEqual(first.offer_id._authorize_credential(raw, self.website, self.website.user_id, token), first.offer_id)
+            self.assertEqual(self.env[REMINDER]._schedule(first.sale_order_id, first=first), second)
+
+    def test_second_requires_sent_and_snapshot_enable(self):
+        first = self.reminder()
+        self.assertFalse(self.env[REMINDER]._schedule(first.sale_order_id, first=first))
+        first._queue()
+        self.assertFalse(self.env[REMINDER]._schedule(first.sale_order_id, first=first))
+        self.deliver(first)
+        first._update({'rule_snapshot': dict(first.rule_snapshot, second_reminder_enabled=False)})
+        self.assertFalse(self.env[REMINDER]._schedule(first.sale_order_id, first=first))
+
+    def test_second_due_at_expiry_suppressed(self):
+        first = self.reminder()
+        first._queue()
+        with freeze_time(first.expires_at - timedelta(hours=12)):
+            self.deliver(first)
+        second = self.env[REMINDER]._schedule(first.sale_order_id, first=first)
+        self.assertEqual(second.state, 'suppressed')
+        self.assertEqual(second.suppression_reason, 'SECOND_DUE_AFTER_EXPIRY')
+
+    def test_purchase_before_queue_without_redemption(self):
+        reminder = self.reminder()
+        with patch.object(type(reminder.sale_order_id), '_send_order_confirmation_mail'):
+            reminder.sale_order_id.action_confirm()
+        self.assertEqual(reminder.state, 'suppressed')
+        self.assertEqual(reminder.offer_id.state, 'cancelled')
+        self.assertFalse(reminder.offer_id.redeemed_at)
+        reminder._queue()
+        self.assertFalse(reminder.mail_id)
+
+    def test_purchase_after_queue_cancels_only_linked_mail(self):
+        reminder = self.reminder()
+        reminder._queue()
+        unrelated = self.env['mail.mail'].create({'subject': 'Unrelated', 'email_to': 'safe@example.test', 'body_html': '<p>Unrelated</p>'})
+        linked = reminder.mail_id
+        with patch.object(type(reminder.sale_order_id), '_send_order_confirmation_mail'):
+            reminder.sale_order_id.action_confirm()
+        self.assertFalse(linked.exists())
+        self.assertEqual(unrelated.state, 'outgoing')
+        self.assertEqual(reminder.state, 'suppressed')
+
+    def test_purchase_stops_second_and_unrelated_purchase_does_not(self):
+        first = self.reminder()
+        first._queue()
+        self.deliver(first)
+        second = self.env[REMINDER]._schedule(first.sale_order_id, first=first)
+        other = self.make_cart(self.line())
+        with patch.object(type(other), '_send_order_confirmation_mail'):
+            other.action_confirm()
+        self.assertEqual(second.state, 'pending')
+        with patch.object(type(other), '_send_order_confirmation_mail'):
+            first.sale_order_id.action_confirm()
+        self.assertEqual(second.state, 'suppressed')
+
+    def test_send_time_expiry_suppression(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail = mail_internal(reminder.mail_id)
+        with freeze_time(reminder.expires_at):
+            self.assertFalse(mail._recovery_claim())
+        self.assertEqual(reminder.state, 'suppressed')
+        self.assertFalse(mail.exists())
+
+    def test_send_time_optout_and_changed_recipient(self):
+        for change in ('optout', 'email'):
+            reminder = self.reminder()
+            reminder._queue()
+            mail = mail_internal(reminder.mail_id)
+            if change == 'optout':
+                blacklist = self.env['mail.blacklist'].create({'email': self.customer.email})
+            else:
+                self.customer.email = 'changed@example.test'
+            self.assertFalse(mail._recovery_claim())
+            self.assertEqual(reminder.state, 'suppressed')
+            if change == 'optout':
+                blacklist.unlink()
+
+    def test_send_time_financial_and_cart_change(self):
+        for change in ('cost', 'cart'):
+            reminder = self.reminder()
+            reminder._queue()
+            if change == 'cost':
+                self.product.standard_price = 160
+            else:
+                reminder.sale_order_id.order_line.product_uom_qty = 2
+            self.assertFalse(mail_internal(reminder.mail_id)._recovery_claim())
+            self.assertEqual(reminder.state, 'suppressed')
+            self.product.standard_price = 150
+
+    def test_expiration_revocation_and_reward_cleanup(self):
+        reminder = self.reminder()
+        offer = reminder.offer_id
+        raw = offer._issue_redemption_token()
+        self.assertTrue(offer._apply_redemption())
+        original = offer.original_order_id.amount_total
+        with freeze_time(offer.expires_at):
+            self.env[AUTOMATION]._cron_expire()
+        self.assertEqual(offer.state, 'expired')
+        self.assertTrue(offer.token_revoked_at)
+        self.assertFalse(offer._credential_digest())
+        self.assertFalse(offer.original_order_id._recovery_managed_lines())
+        self.assertGreater(offer.original_order_id.amount_total, original)
+        self.assertTrue(offer.managed_coupon_id.exists())
+        self.assertFalse(offer.managed_coupon_id.program_id.active)
+
+    def test_no_discount_valid_and_uniqueness(self):
+        self.rule.write({'maximum_discount_percent': 0, 'no_discount_reminder_enabled': True})
+        reminder = self.reminder()
+        order = reminder.sale_order_id
+        total = order.amount_total
+        reminder._queue()
+        self.assertEqual(reminder.communication_mode, 'no_discount')
+        self.assertFalse(reminder.offer_id)
+        self.assertFalse(order.applied_coupon_ids)
+        self.assertEqual(order.amount_total, total)
+        self.assertIn('/shop/cart?id=', reminder.mail_id.body_html)
+        self.assertEqual(self.reminder(order), reminder)
+        self.deliver(reminder)
+        second = self.env[REMINDER]._schedule(order, first=reminder)
+        self.assertEqual(second.communication_mode, 'no_discount')
+
+    def test_no_discount_rejects_critical_validation(self):
+        self.rule.write({'maximum_discount_percent': 0, 'no_discount_reminder_enabled': True})
+        for cost in (0, -1, 170):
+            self.product.standard_price = cost
+            self.assertFalse(self.reminder())
+        self.product.standard_price = 150
+        self.rule.no_discount_reminder_enabled = False
+        self.assertFalse(self.reminder())
+
+    def test_native_ownership_and_prior_contact(self):
+        reminder = self.reminder()
+        order = reminder.sale_order_id
+        with self.assertRaises(ValidationError):
+            order.action_recovery_email_send()
+        with patch.object(type(self.env['mail.template']), 'send_mail_batch') as mocked:
+            order._cart_recovery_email_send()
+            mocked.assert_not_called()
+        self.assertFalse(order.cart_recovery_email_sent)
+        native = self.env.ref('website_sale.mail_template_sale_cart_recovery')
+        with self.assertRaises(ValidationError):
+            native.send_mail(order.id)
+        order.cart_recovery_email_sent = True
+        reminder._queue()
+        self.assertEqual(reminder.suppression_reason, 'NATIVE_PRIOR_CONTACT')
+
+    def test_unmanaged_native_manual_action_preserved(self):
+        self.website.gt_recovery_automation_enabled = False
+        order = self.cart()
+        action = order.action_recovery_email_send()
+        self.assertEqual(action['res_model'], 'mail.compose.message')
+
+    def test_disable_and_reenable_cancels_stale_mail(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail = reminder.mail_id
+        self.website.gt_recovery_email_enabled = False
+        self.assertFalse(mail.exists())
+        self.assertEqual(reminder.state, 'suppressed')
+        self.website.gt_recovery_email_enabled = True
+        self.assertGreater(self.website.gt_recovery_email_activated_at, reminder.sale_order_id.gt_recovery_activity_at)
+        reminder._queue()
+        self.assertFalse(reminder.mail_id)
+
+    def test_safe_connection_failure_and_same_payload_retry(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail = reminder.mail_id
+        body = mail.body_html
+        self.deliver(reminder, fail_connection=True)
+        self.assertEqual(reminder.state, 'failed')
+        self.assertEqual(reminder.next_retry_at, reminder.failed_at + timedelta(minutes=15))
+        with freeze_time(reminder.next_retry_at):
+            reminder.action_retry()
+            self.assertEqual(reminder.mail_id, mail)
+            self.assertEqual(mail.body_html, body)
+            self.deliver(reminder)
+        self.assertEqual(reminder.state, 'sent')
+        self.assertEqual(reminder.attempt_count, 2)
+
+    def test_retry_exhaustion(self):
+        reminder = self.reminder()
+        reminder._queue()
+        for attempt, delay in enumerate((15, 60, 240, None), 1):
+            self.deliver(reminder, fail_connection=True)
+            self.assertEqual(reminder.attempt_count, attempt)
+            if delay:
+                self.assertEqual(reminder.next_retry_at, reminder.failed_at + timedelta(minutes=delay))
+                with freeze_time(reminder.next_retry_at):
+                    reminder._retry()
+        self.assertTrue(reminder.retry_exhausted)
+        self.assertFalse(reminder.next_retry_at)
+
+    def test_uncertain_transport_not_retried(self):
+        reminder = self.reminder()
+        reminder._queue()
+        self.deliver(reminder, transport_error=RuntimeError('isolated transport ambiguity'))
+        self.assertEqual(reminder.state, 'delivery_uncertain')
+        self.assertFalse(reminder.next_retry_at)
+        reminder.action_retry()
+        self.assertEqual(reminder.attempt_count, 1)
+
+    def test_permanent_failure_not_retried(self):
+        reminder = self.reminder()
+        reminder._queue()
+        reminder._update({'attempt_count': 1})
+        reminder._outcome(reminder.mail_id, 'mail_email_invalid')
+        self.assertEqual(reminder.state, 'failed')
+        self.assertFalse(reminder.next_retry_at)
+        reminder.action_retry()
+        self.assertEqual(reminder.attempt_count, 1)
+
+    def test_missing_mail_never_proves_success(self):
+        reminder = self.reminder()
+        reminder._queue()
+        mail_internal(reminder.mail_id).unlink()
+        self.env[AUTOMATION]._cron_reminders()
+        self.assertEqual(reminder.state, 'delivery_uncertain')
+        self.assertFalse(reminder.sent_at)
+
+    def test_consent_required_and_revocation(self):
+        consent = self.env['gt.cart.recovery.consent'].search([('website_id', '=', self.website.id)])
+        consent.allowed = False
+        reminder = self.reminder()
+        reminder._queue()
+        self.assertEqual(reminder.suppression_reason, 'COMMUNICATION_NOT_PERMITTED')
+        consent.allowed = True
+        next_reminder = self.reminder()
+        next_reminder._queue()
+        consent.allowed = False
+        self.assertEqual(next_reminder.state, 'suppressed')
+        self.assertFalse(next_reminder.mail_id)
+
+    def test_optout_token_scope(self):
+        reminder = self.reminder()
+        reminder._queue()
+        token = re.search(r'/stop/([A-Za-z0-9_-]{43})', reminder.mail_id.body_html).group(1)
+        other = self.make_website(self.company)
+        consent = self.env['gt.cart.recovery.consent']
+        self.assertFalse(consent._stop_from_token(token, other))
+        self.assertTrue(consent._stop_from_token(token, self.website))
+        self.assertEqual(reminder.state, 'suppressed')
+
+    def test_protected_actions_and_mail_mutations(self):
+        reminder = self.reminder()
+        for action in ('action_queue', 'action_retry', 'action_cancel'):
+            with self.assertRaises(AccessError):
+                getattr(reminder.with_user(self.reader), action)()
+        with self.assertRaises(AccessError):
+            self.env[REMINDER].create({})
+        with self.assertRaises(AccessError):
+            reminder.write({'state': 'sent'})
+        reminder._queue()
+        with self.assertRaises(AccessError):
+            reminder.mail_id.write({'state': 'sent'})
+        with self.assertRaises(AccessError):
+            reminder.mail_id.unlink()
+        with self.assertRaises(UserError):
+            reminder.mail_id.send()
+        with self.assertRaises(AccessError):
+            self.env['mail.mail'].create({'gt_recovery_reminder_id': reminder.id})
+
+    def test_public_portal_and_cross_company_access(self):
+        reminder = self.reminder()
+        portal = self.make_user('phase4-portal', 'base.group_portal')
+        for user in (portal, self.website.user_id):
+            with self.assertRaises(AccessError):
+                reminder.with_user(user).read(['state'])
+        company = self.make_company()
+        manager = self.make_user('phase4-other-manager', 'gt_cart_recovery_offer_rules.group_recovery_manager', company=company)
+        with self.assertRaises(AccessError):
+            reminder.with_user(manager).read(['state'])
+
+    def test_audit_does_not_contain_credentials(self):
+        reminder = self.reminder()
+        reminder._queue()
+        raw = re.search(r'/recovery/([A-Za-z0-9_-]{43})\?', reminder.mail_id.body_html).group(1)
+        events = reminder.event_ids.read(['reason_code', 'message'])
+        self.assertNotIn(raw, str(events))
+        self.assertNotIn('https://', str(events))
+
+    def test_cron_templates_and_views_registered(self):
+        for suffix, interval in (('detect', 15), ('reminders', 5), ('expire', 15)):
+            cron = self.env.ref('gt_cart_recovery_offer_rules.cron_recovery_' + suffix)
+            self.assertEqual(cron.interval_number, interval)
+            self.assertEqual(cron.interval_type, 'minutes')
+        for user in (self.reader, self.manager):
+            self.env[REMINDER].with_user(user).get_views([(False, 'list'), (False, 'form'), (False, 'search')])

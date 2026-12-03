@@ -6,3 +6,4 @@ from . import test_recovery_workflow
 from . import test_phase2_acceptance_gaps
 from . import test_redemption
 from . import test_payment_preparation
+from . import test_recovery_automation
