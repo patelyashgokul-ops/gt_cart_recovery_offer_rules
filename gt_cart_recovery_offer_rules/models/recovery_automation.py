@@ -341,6 +341,9 @@ class RecoveryAutomation(models.AbstractModel):
                 reservation = offer._protected_reservation()
                 if reservation:
                     reservation.transaction_id._recovery_sync()
+                    if (reservation.state == 'pending' and reservation.validated_at
+                            and reservation.validated_at <= fields.Datetime.subtract(now, hours=72)):
+                        offer._audit_redemption('payment_pending', 'STALE_PROTECTED_RESERVATION', once=True)
                     if offer.expires_at <= now:
                         offer._revoke_credential()
                         offer._audit_redemption('payment_pending', 'EXPIRY_PAYMENT_DEFERRED', once=True)

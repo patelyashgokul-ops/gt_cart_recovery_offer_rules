@@ -17,6 +17,7 @@ REASONS = {
     'UNSUPPORTED_CART_STRUCTURE': ('cart', 'The commercial line structure requires review.'),
     'PAYMENT_RECONCILIATION_EXCEPTION': ('payment', 'Payment association or amount could not be reconciled.'),
     'PROVIDER_AMOUNT_RECONCILIATION_EXCEPTION': ('payment', 'Provider amount or currency could not be verified.'),
+    'STALE_PROTECTED_RESERVATION': ('payment', 'A protected payment has remained pending for at least 72 hours. Review native payment evidence before taking action.'),
     'APPLICATION_REJECTED': ('cart', 'Offer application failed validation. Review the cart before retrying.'),
     'CHECKOUT_REJECTED': ('financial', 'Checkout safety validation rejected the recovery offer.'),
     'RETRY_EXHAUSTED': ('communication', 'Known mail failure exhausted its safe retry allowance.'),

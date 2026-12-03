@@ -297,3 +297,19 @@ class TestRecoveryDashboard(RecoveryCase):
             dashboard.get_options('website_id', 'x' * 101)
         with self.assertRaises(AccessError):
             dashboard.with_user(self.website.user_id).get_options('website_id', '')
+
+    def test_stale_payment_review_does_not_force_payment(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        tx = self.transaction(order)
+        reservation = offer._protected_reservation()
+        offer._internal_update({'automation_check_at': fields.Datetime.to_datetime('1900-01-01')})
+        with freeze_time(reservation.validated_at + timedelta(hours=73)):
+            self.env['gt.cart.recovery.automation']._cron_expire(limit=1)
+        case = self.env['gt.cart.recovery.exception'].search([
+            ('offer_id', '=', offer.id), ('reason_code', '=', 'STALE_PROTECTED_RESERVATION')])
+        self.assertEqual(len(case), 1)
+        self.assertEqual(tx.state, 'draft')
+        self.assertEqual(reservation.state, 'pending')
+        self.assertEqual(offer.state, 'active')
+        self.assertEqual(self.data()['counts']['recovered'], 0)
