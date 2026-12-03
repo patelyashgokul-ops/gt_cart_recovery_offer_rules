@@ -37,6 +37,7 @@ class RedemptionOrder(models.Model):
                      'pricelist_id', 'currency_id', 'fiscal_position_id', 'order_line', 'applied_coupon_ids',
                      'code_enabled_rule_ids', 'coupon_point_ids', 'state'}
         if protected & vals.keys() and not trusted(self.env):
+            self.check_access('write')
             for order in self.sorted('id'):
                 order._recovery_lock_cart()
                 offer = order._recovery_offer()
@@ -112,6 +113,7 @@ class RedemptionOrder(models.Model):
         # automatic programs which could silently remove legitimate discounts.
 
     def action_confirm(self):
+        self.check_access('write')
         snapshots = {}
         for order in self.sorted('id'):
             order._recovery_lock_cart()
@@ -149,6 +151,7 @@ class RedemptionOrder(models.Model):
         return super()._action_confirm()
 
     def _action_cancel(self):
+        self.check_access('write')
         for order in self.sorted('id'):
             order._recovery_lock_cart()
             if order._recovery_offer() and order._recovery_offer()._protected_reservation() and order.state != 'sale':
@@ -162,6 +165,7 @@ class RedemptionLine(models.Model):
     def _recovery_check_mutation(self, values=None, deleting=False):
         if trusted(self.env):
             return
+        self.check_access('unlink' if deleting else 'write')
         for order in self.order_id.sorted('id'):
             order._recovery_lock_cart()
             offer = order._recovery_offer()
@@ -176,9 +180,11 @@ class RedemptionLine(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         if not trusted(self.env):
+            self.check_access('create')
             for vals in vals_list:
                 order = self.env['sale.order'].browse(vals.get('order_id', self.env.context.get('default_order_id')))
                 if order:
+                    order.check_access('write')
                     order._recovery_lock_cart()
                     offer = order._recovery_offer()
                     if offer and (offer._protected_reservation() or vals.get('reward_id') or vals.get('coupon_id')):
@@ -197,6 +203,7 @@ class RedemptionLine(models.Model):
                     raise AccessError('Managed recovery lines require authorized application.')
             if vals.get('order_id'):
                 destination = self.env['sale.order'].browse(vals['order_id'])
+                destination.check_access('write')
                 destination._recovery_lock_cart()
                 if destination._recovery_offer():
                     raise ValidationError('Lines cannot be moved into a recovery order.')

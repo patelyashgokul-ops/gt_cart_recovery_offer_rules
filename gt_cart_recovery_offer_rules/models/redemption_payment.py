@@ -34,6 +34,7 @@ class RedemptionPayment(models.Model):
         protected = {'amount', 'currency_id', 'partner_id', 'provider_id', 'payment_method_id',
                      'sale_order_ids', 'operation', 'state'}
         if protected & vals.keys() and not trusted(self.env):
+            self.check_access('write')
             for tx in self:
                 if tx._recovery_reservation() or tx.sale_order_ids.filtered(lambda order: order._recovery_offer()):
                     raise AccessError('Recovery payment evidence cannot be edited directly.')

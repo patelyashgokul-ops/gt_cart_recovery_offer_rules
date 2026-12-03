@@ -436,3 +436,12 @@ class TestRedemption(RecoveryCase):
         with self.assertRaises(ValidationError):
             tx.action_confirm()
         self.assertFalse(offer.redeemed_at)
+
+    def test_public_order_mutation_checks_access_before_locks(self):
+        order, offer = self.applied()
+        public_order = order.with_user(self.website.user_id)
+        with patch.object(type(order), '_recovery_lock_cart', side_effect=AssertionError('Unauthorized row lock')):
+            with self.assertRaises(AccessError):
+                public_order.write({'partner_id': self.manager.partner_id.id})
+            with self.assertRaises(AccessError):
+                public_order.action_confirm()
