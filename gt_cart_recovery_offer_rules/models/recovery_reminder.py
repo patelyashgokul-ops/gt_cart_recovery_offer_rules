@@ -302,6 +302,7 @@ class RecoveryReminder(models.Model):
             'email_to': self.recipient_snapshot, 'email_from': tools.formataddr((self.website_id.name, sender)),
             'reply_to': sender, 'recipient_ids': [(5, 0, 0)], 'email_cc': False,
             'recipient_cc_ids': [(5, 0, 0)],
+            'partner_ids': [(5, 0, 0)], 'partner_cc_ids': [(5, 0, 0)],
             'model': False, 'res_id': False, 'auto_delete': True,
             'record_alias_domain_id': self.company_id.alias_domain_id.id,
             'gt_recovery_reminder_id': self.id,

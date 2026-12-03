@@ -120,7 +120,9 @@ class TestRecoveryAutomation(RecoveryCase):
             self.env[AUTOMATION]._cron_detect(limit=1000)
 
     def test_render_actual_discount_expiry_domain_and_private_data(self):
-        other = self.env['res.partner'].create({'name': 'Unrelated template recipient', 'email': 'other@example.test'})
+        other_user = self.make_user('phase4-template-recipient', 'base.group_portal')
+        other = other_user.partner_id
+        other.email = 'other@example.test'
         self.env.ref('gt_cart_recovery_offer_rules.mail_recovery_first').write({
             'partner_to': str(other.id), 'partner_cc': str(other.id), 'email_cc': other.email})
         reminder = self.reminder()
@@ -137,6 +139,9 @@ class TestRecoveryAutomation(RecoveryCase):
         self.assertNotIn('margin', html.fromstring(mail.body_html).text_content().lower())
         self.assertEqual(mail.email_to, self.customer.email)
         self.assertFalse(mail.recipient_ids or mail.recipient_cc_ids or mail.email_cc)
+        self.assertFalse(mail.mail_message_id.partner_ids or mail.mail_message_id.partner_cc_ids)
+        with self.assertRaises(AccessError):
+            mail.mail_message_id.with_user(other_user).read(['body'])
         self.assertIn(self.company.email, mail.email_from)
         self.assertFalse(mail.model)
         self.assertFalse(mail.res_id)
