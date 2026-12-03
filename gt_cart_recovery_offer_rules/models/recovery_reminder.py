@@ -103,6 +103,7 @@ class RecoveryReminder(models.Model):
 
     def _event(self, code):
         from .recovery_event import RecoveryEvent
+        self.env['gt.cart.recovery.exception']._record(self.sale_order_id, code, offer=self.offer_id, reminder=self)
         events = self.env['gt.cart.recovery.event'].sudo()
         if events.search_count([('reminder_id', '=', self.id), ('reason_code', '=', code)], limit=1):
             return

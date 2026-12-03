@@ -170,6 +170,7 @@ class RedemptionOffer(models.Model):
 
     def _audit_redemption(self, event_type, reason, once=False):
         from .recovery_event import RecoveryEvent
+        self.env['gt.cart.recovery.exception']._record(self.original_order_id, reason, offer=self)
         events = self.env['gt.cart.recovery.event'].sudo()
         if once and events.search_count([('offer_id', '=', self.id), ('event_type', '=', event_type), ('reason_code', '=', reason)], limit=1):
             return

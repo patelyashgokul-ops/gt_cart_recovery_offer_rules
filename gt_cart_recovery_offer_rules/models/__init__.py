@@ -16,3 +16,6 @@ from . import recovery_reminder
 from . import recovery_consent
 from . import recovery_mail
 from . import recovery_automation
+from . import recovery_exception
+from . import recovery_reporting
+from . import recovery_dashboard
