@@ -1,3 +1,4 @@
+import logging
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 from odoo.fields import Domain
@@ -5,6 +6,7 @@ from odoo.tools import SQL
 from .recovery_rule import MANAGER
 
 NATIVE_SCOPE = object()
+_logger = logging.getLogger(__name__)
 
 
 class AutomationWebsite(models.Model):
@@ -210,22 +212,38 @@ class RecoveryAutomation(models.AbstractModel):
             '|', ('gt_recovery_next_scan', '=', False), ('gt_recovery_next_scan', '<=', now)],
             order='gt_recovery_next_scan asc nulls first, id', limit=limit)
         for order in orders:
-            with self.env.cr.savepoint():
-                order = order.with_company(order.company_id)
-                order._recovery_lock_cart()
-                website = order.website_id
-                cutoff = website.gt_recovery_activated_at
-                if cutoff and order.gt_recovery_activity_at >= cutoff:
-                    service = self.env['gt.cart.recovery.service'].sudo().with_company(order.company_id)
-                    result = service._generate(order)
-                    offer = self.env['gt.cart.recovery.offer'].sudo().browse(result.get('offer_id'))
-                    if offer or result.get('reminder_eligible'):
-                        self.env['gt.cart.recovery.reminder'].sudo().with_company(order.company_id)._schedule(order, result=result, offer=offer)
-                super(AutomationOrder, order).write({'gt_recovery_next_scan': fields.Datetime.add(now, minutes=15)})
-                super(AutomationWebsite, website).write({'gt_recovery_last_processed_at': now})
+            try:
+                with self.env.cr.savepoint():
+                    self._scan_cart(order.with_company(order.company_id), now)
+            except ValidationError:
+                # Known business validation failure is isolated. Programming and
+                # serialization errors propagate to the native scheduler/retry boundary.
+                _logger.warning('Recovery candidate %s failed validation; review evaluation history.', order.id)
+                with self.env.cr.savepoint():
+                    order._recovery_lock_cart()
+                    failure = self.env['gt.cart.recovery.service']._result('TECHNICAL_PROCESSING_FAILURE')
+                    self.env['gt.cart.recovery.event']._append_cart_result(order, failure)
+                    super(AutomationOrder, order).write({'gt_recovery_next_scan': fields.Datetime.add(now, minutes=15)})
             if not self._progress(1):
                 break
         return len(orders)
+
+    def _scan_cart(self, order, now):
+        order._recovery_lock_cart()
+        website = order.website_id
+        cutoff = website.gt_recovery_activated_at
+        if cutoff and order.gt_recovery_activity_at >= cutoff:
+            service = self.env['gt.cart.recovery.service'].sudo().with_company(order.company_id)
+            existing = self.env['gt.cart.recovery.reminder'].sudo().search([
+                ('sale_order_id', '=', order.id), ('abandonment_episode_key', '=', order.gt_recovery_episode or 'initial'),
+                ('reminder_type', '=', 'first')], limit=1)
+            if not existing:
+                result = service._generate(order)
+                offer = self.env['gt.cart.recovery.offer'].sudo().browse(result.get('offer_id'))
+                if offer or result.get('reminder_eligible'):
+                    self.env['gt.cart.recovery.reminder'].sudo().with_company(order.company_id)._schedule(order, result=result, offer=offer)
+        super(AutomationOrder, order).write({'gt_recovery_next_scan': fields.Datetime.add(now, minutes=15)})
+        super(AutomationWebsite, website).write({'gt_recovery_last_processed_at': now})
 
     @api.model
     def _cron_reminders(self, limit=100):
@@ -240,6 +258,11 @@ class RecoveryAutomation(models.AbstractModel):
                 reminder = reminder.with_company(reminder.company_id)
                 reminder._lock()
                 reminder._update({'work_at': fields.Datetime.add(now, minutes=5)})
+                if reminder.expires_at <= now:
+                    if reminder.state in ('pending', 'queued', 'failed'):
+                        reminder._suppress('EXPIRED')
+                    reminder._purge_expired_payload()
+                    continue
                 if reminder.state == 'pending':
                     reminder._queue()
                 elif reminder.state == 'failed':
@@ -259,9 +282,9 @@ class RecoveryAutomation(models.AbstractModel):
                     self.env['gt.cart.recovery.reminder']._schedule(reminder.sale_order_id, first=reminder)
                     reminder._update({'work_at': False})
                 elif reminder.state in ('suppressed', 'cancelled', 'delivery_uncertain') or (reminder.state == 'sent' and reminder.reminder_type == 'second'):
-                    reminder._update({'work_at': False})
+                    reminder._update({'work_at': reminder.expires_at if reminder.mail_id else False})
                 elif reminder.state == 'failed' and not reminder.next_retry_at:
-                    reminder._update({'work_at': False})
+                    reminder._update({'work_at': reminder.expires_at if reminder.mail_id else False})
             if not self._progress(1):
                 break
         return len(reminders)

@@ -221,6 +221,19 @@ class RecoveryReminder(models.Model):
                       'cancelled_at': fields.Datetime.now(), 'next_retry_at': False})
         self._event(reason)
 
+    def _purge_expired_payload(self):
+        mail = self.mail_id.sudo()
+        if mail:
+            mail.flush_recordset()
+            self.env.cr.execute('SELECT id FROM mail_mail WHERE id=%s FOR UPDATE SKIP LOCKED', [mail.id])
+            if not self.env.cr.fetchone():
+                self._update({'work_at': fields.Datetime.add(fields.Datetime.now(), minutes=5)})
+                return
+            from .recovery_mail import mail_internal
+            mail_internal(mail).unlink()
+        self._update({'work_at': False})
+        self._event('EXPIRED_PAYLOAD_PURGED')
+
     def _queue(self):
         self.ensure_one()
         self._lock()
