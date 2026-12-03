@@ -84,6 +84,9 @@ class RecoveryException(models.Model):
                     e.company_id,e.website_id,e.sale_order_id,e.offer_id,e.reminder_id,
                     %s,%s,%s,%s,'warning', MIN(e.event_datetime),MAX(e.event_datetime),COUNT(*),'open'
                 FROM gt_cart_recovery_event e WHERE e.reason_code=%s AND e.sale_order_id IS NOT NULL
+                  AND (e.reason_code NOT IN ('APPLICATION_REJECTED','CHECKOUT_REJECTED')
+                    OR NOT EXISTS (SELECT 1 FROM gt_cart_recovery_offer historical_offer
+                        WHERE historical_offer.id=e.offer_id AND historical_offer.expires_at<=e.event_datetime))
                   AND NOT EXISTS (SELECT 1 FROM gt_cart_recovery_exception existing
                     WHERE existing.sale_order_id=e.sale_order_id AND existing.reason_code=e.reason_code
                       AND existing.offer_id IS NOT DISTINCT FROM e.offer_id
@@ -152,6 +155,12 @@ class RecoveryException(models.Model):
     def _record(self, order, code, offer=None, reminder=None):
         if code not in REASONS:
             return
+        if offer and code in ('APPLICATION_REJECTED', 'CHECKOUT_REJECTED'):
+            if (offer.state == 'expired' or (offer.expires_at and offer.expires_at <= fields.Datetime.now())
+                    or not offer.website_id.gt_cart_recovery_enabled or not offer.rule_id.active):
+                return
+            if code == 'APPLICATION_REJECTED' and offer.state != 'active':
+                return
         # Called only by validated internal services. No RPC entry point or
         # client supplied SQL/domain. Atomic upsert avoids duplicate open cases.
         category, message = REASONS[code]

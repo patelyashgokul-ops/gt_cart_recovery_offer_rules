@@ -391,3 +391,15 @@ class TestRecoveryDashboard(RecoveryCase):
         with self.assertRaises(ValidationError):
             offer.with_user(exporter).export_data(['recovered_revenue', 'currency_id'])
         self.assertEqual(offer.with_user(exporter).export_data(['financial_complete'])['datas'], [[False]])
+
+    def test_normal_expiry_rejection_preserves_audit_without_exception(self):
+        _, unused = self.issued()
+        _, applied = self.issued()
+        self.assertTrue(applied._apply_redemption())
+        with freeze_time(max(unused.expires_at, applied.expires_at) + timedelta(seconds=1)):
+            self.assertFalse(unused._apply_redemption())
+            self.assertFalse(applied._revalidate()['eligible'])
+        self.assertTrue(unused.event_ids.filtered(lambda event: event.event_type == 'redemption_rejected'))
+        self.assertEqual(applied.state, 'expired')
+        self.assertFalse(self.env['gt.cart.recovery.exception'].search([
+            ('offer_id', 'in', (unused | applied).ids)]))
