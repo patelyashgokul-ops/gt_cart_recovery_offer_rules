@@ -55,6 +55,7 @@ class AutomationWebsite(models.Model):
                 reminder._lock()
             for website in self:
                 updates = dict(vals)
+                previous = {name: website[name] for name in controls}
                 if vals.get('gt_recovery_automation_enabled') and not website.gt_recovery_automation_enabled:
                     updates['gt_recovery_activated_at'] = fields.Datetime.now()
                 if vals.get('gt_recovery_email_enabled') and not website.gt_recovery_email_enabled:
@@ -64,6 +65,14 @@ class AutomationWebsite(models.Model):
                 if vals.get('gt_cart_recovery_enabled') is False:
                     updates['gt_recovery_automation_enabled'] = False
                 super(AutomationWebsite, website).write(updates)
+                from .recovery_event import RecoveryEvent
+                for name in controls & updates.keys():
+                    if previous[name] != website[name]:
+                        super(RecoveryEvent, self.env['gt.cart.recovery.event'].sudo()).create({
+                            'company_id': website.company_id.id, 'website_id': website.id,
+                            'event_type': 'automation_configuration', 'user_id': self.env.uid,
+                            'reason_code': name.upper() + ('_ENABLED' if website[name] else '_DISABLED'),
+                        })
             for reminder in reminders:
                 if any(vals.get(name) is False for name in controls):
                     reminder._suppress('AUTOMATION_DISABLED')
@@ -277,6 +286,10 @@ class RecoveryAutomation(models.AbstractModel):
                     if offer.expires_at <= now:
                         offer._revoke_credential()
                         offer._audit_redemption('payment_pending', 'EXPIRY_PAYMENT_DEFERRED', once=True)
+                        for reminder in self.env['gt.cart.recovery.reminder'].sudo().search([
+                                ('offer_id', '=', offer.id), ('state', 'in', ['pending', 'queued', 'failed'])]):
+                            reminder._lock()
+                            reminder._suppress('EXPIRED_DURING_PAYMENT')
                     # Preserve active association/amount until native reconciliation.
                 elif offer.original_order_id.state == 'sale':
                     offer._transition('cancelled', 'PURCHASE_COMPLETED_WITHOUT_OFFER')

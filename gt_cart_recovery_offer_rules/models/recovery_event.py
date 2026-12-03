@@ -21,6 +21,7 @@ EVENT_TYPES = [
     ("reminder_failed", "Reminder Failed"), ("redemption_attempted", "Redemption Attempted"),
     ("redemption_rejected", "Redemption Rejected"), ("redeemed", "Redeemed"), ("expired", "Expired"),
     ("cancelled", "Cancelled"), ("purchase_detected", "Purchase Detected"),
+    ('automation_configuration', 'Automation configuration'),
 ]
 
 
@@ -34,7 +35,7 @@ class RecoveryEvent(models.Model):
     company_id = fields.Many2one("res.company", required=True, readonly=True, ondelete="restrict")
     website_id = fields.Many2one("website", required=True, readonly=True, check_company=True, ondelete="restrict")
     offer_id = fields.Many2one("gt.cart.recovery.offer", readonly=True, check_company=True, ondelete="restrict", index=True)
-    sale_order_id = fields.Many2one("sale.order", required=True, readonly=True, check_company=True, ondelete="restrict")
+    sale_order_id = fields.Many2one("sale.order", readonly=True, check_company=True, ondelete="restrict")
     rule_id = fields.Many2one("gt.cart.recovery.rule", readonly=True, check_company=True, ondelete="restrict")
     evaluation_key = fields.Char(readonly=True, groups=MANAGER)
     event_type = fields.Selection(EVENT_TYPES, required=True, readonly=True)
@@ -59,6 +60,11 @@ class RecoveryEvent(models.Model):
     @api.constrains("company_id", "website_id", "offer_id", "sale_order_id")
     def _check_event_context(self):
         for event in self:
+            if not event.sale_order_id:
+                if (event.event_type != 'automation_configuration' or event.offer_id or event.rule_id
+                        or event.website_id.company_id != event.company_id):
+                    raise ValidationError('Only website configuration events may omit a cart.')
+                continue
             if (event.company_id != event.sale_order_id.company_id
                     or event.website_id != event.sale_order_id.website_id
                     or event.website_id.company_id != event.company_id

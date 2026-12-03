@@ -4,6 +4,7 @@ The claim transaction commits BEFORE native SMTP. A crash after claim leaves an
 uncertain outcome and cannot cause automatic resubmission. Business locks never
 span network I/O. There is intentionally no exactly-once SMTP delivery claim.
 """
+import hashlib
 from odoo import api, fields, models, SUPERUSER_ID
 from odoo.exceptions import AccessError, UserError
 
@@ -72,6 +73,8 @@ class RecoveryMail(models.Model):
         if reminder.state != 'queued' or reminder.mail_id != self or self.state != 'outgoing':
             return False
         reason = reminder._eligibility()
+        if not reason and reminder.cart_access_digest != hashlib.sha256((reminder.sale_order_id.access_token or '').encode()).hexdigest():
+            reason = 'CART_CREDENTIAL_CHANGED'
         if not reason and reminder.offer_id and not reminder.offer_id._email_digest_exists(reminder.reminder_type):
             reason = 'CREDENTIAL_REVOKED'
         if reason:

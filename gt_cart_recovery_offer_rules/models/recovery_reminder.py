@@ -1,5 +1,6 @@
 """Operational communication records. Raw links exist only in the restricted mail payload."""
 from uuid import uuid4
+import hashlib
 from urllib.parse import urlencode, urlsplit
 
 from odoo import api, fields, models, tools
@@ -36,6 +37,7 @@ class RecoveryReminder(models.Model):
     cancelled_at = fields.Datetime(readonly=True)
     handoff_at = fields.Datetime(readonly=True)
     state = fields.Selection(STATES, default='pending', required=True, readonly=True, index=True)
+    previous_delivery_state = fields.Selection(STATES, readonly=True)
     work_at = fields.Datetime(default=fields.Datetime.now, readonly=True, index=True)
     attempt_count = fields.Integer(readonly=True)
     next_retry_at = fields.Datetime(readonly=True, index=True)
@@ -48,6 +50,7 @@ class RecoveryReminder(models.Model):
     suppression_reason = fields.Char(readonly=True)
     rule_snapshot = fields.Json(readonly=True, groups=MANAGER)
     cart_fingerprint = fields.Char(readonly=True, groups=MANAGER)
+    cart_access_digest = fields.Char(readonly=True, groups=MANAGER)
     event_ids = fields.One2many('gt.cart.recovery.event', 'reminder_id', readonly=True)
     _episode_type_unique = models.Constraint('UNIQUE(sale_order_id, abandonment_episode_key, reminder_type)',
                                              'Only one logical reminder of each type is allowed per cart episode.')
@@ -66,6 +69,8 @@ class RecoveryReminder(models.Model):
         raise AccessError('Reminder history is retained.')
 
     def _update(self, vals):
+        if 'state' in vals and self and self.state != vals['state']:
+            vals = dict(vals, previous_delivery_state=self.state)
         return super(RecoveryReminder, self.sudo()).write(vals)
 
     def _actor(self):
@@ -97,6 +102,7 @@ class RecoveryReminder(models.Model):
             'rule_id': self.rule_id.id, 'reminder_id': self.id,
             'event_type': 'reminder_operation', 'reason_code': code, 'user_id': self.env.uid,
             'delivery_state': self.state,
+            'previous_delivery_state': self.previous_delivery_state,
         })
 
     @api.model
@@ -110,7 +116,9 @@ class RecoveryReminder(models.Model):
             return existing
         if first:
             first._lock()
-            if first.state != 'sent' or not first.sent_at or not first.rule_snapshot.get('second_reminder_enabled'):
+            if (first.reminder_type != 'first' or first.sale_order_id != order
+                    or first.abandonment_episode_key != episode or first.state != 'sent'
+                    or not first.sent_at or not first.rule_snapshot.get('second_reminder_enabled')):
                 return self.browse()
             rule, snapshot = first.rule_id, first.rule_snapshot
             offer, expiry = first.offer_id, first.expires_at
@@ -236,6 +244,7 @@ class RecoveryReminder(models.Model):
             self._suppress('COMPANY_SENDER_REQUIRED')
             return
         token = self.sale_order_id._portal_ensure_token()
+        self._update({'cart_access_digest': hashlib.sha256(token.encode()).hexdigest()})
         if self.offer_id:
             raw = self.offer_id._issue_email_token(self.reminder_type)
             path = '/shop/cart/recovery/' + raw
@@ -257,6 +266,7 @@ class RecoveryReminder(models.Model):
             'email_to': self.recipient_snapshot, 'email_from': tools.formataddr((self.website_id.name, sender)),
             'reply_to': sender, 'recipient_ids': [(5, 0, 0)], 'email_cc': False,
             'model': False, 'res_id': False, 'auto_delete': True,
+            'record_alias_domain_id': self.company_id.alias_domain_id.id,
             'gt_recovery_reminder_id': self.id,
         })
         self._update({'mail_id': mail_id, 'template_id': template.id, 'state': 'queued', 'queued_at': fields.Datetime.now()})
@@ -347,3 +357,4 @@ class ReminderEvent(models.Model):
     event_type = fields.Selection(selection_add=[('reminder_operation', 'Reminder operation')], ondelete={'reminder_operation': 'cascade'})
     reminder_id = fields.Many2one('gt.cart.recovery.reminder', readonly=True, ondelete='restrict', index=True)
     delivery_state = fields.Selection(STATES, readonly=True)
+    previous_delivery_state = fields.Selection(STATES, readonly=True)
