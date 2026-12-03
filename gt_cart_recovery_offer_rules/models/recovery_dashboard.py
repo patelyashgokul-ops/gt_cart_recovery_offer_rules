@@ -164,7 +164,16 @@ class RecoveryDashboard(models.AbstractModel):
             'currency_id': self.env['res.currency'].search_read([], ['name'], limit=200),
         }
         health = []
+        website_health = []
         if manager:
+            website_domain = [('company_id', 'in', self.env.companies.ids)]
+            if selected.get('company_id'):
+                website_domain.append(('company_id', '=', selected['company_id'].id))
+            if selected.get('website_id'):
+                website_domain.append(('id', '=', selected['website_id'].id))
+            website_health = self.env['website'].search_read(website_domain,
+                ['name', 'gt_cart_recovery_enabled', 'gt_recovery_automation_enabled', 'gt_recovery_email_enabled',
+                 'send_abandoned_cart_followup', 'gt_recovery_last_processed_at'], limit=200)
             for suffix in ('detect', 'reminders', 'expire'):
                 cron = self.env.ref('gt_cart_recovery_offer_rules.cron_recovery_' + suffix).sudo()
                 health.append({'process': suffix, 'last_completed': fields.Datetime.to_string(cron.lastcall) if cron.lastcall else None,
@@ -173,7 +182,8 @@ class RecoveryDashboard(models.AbstractModel):
                     'consecutive_failures': cron.failure_count})
         recent = self.env[OFFER].search_read(domains['recovered'][1], ['reference', 'redeemed_at', 'recovered_order_id'], limit=5, order='redeemed_at desc,id desc')
         return {'counts': counts, 'financial': financial, 'trend': trend, 'funnel': funnel,
-                'statuses': statuses, 'health': health, 'recent': recent, 'options': options, 'manager': manager,
+                'statuses': statuses, 'health': health, 'website_health': website_health,
+                'recent': recent, 'options': options, 'manager': manager,
                 'basis': {'start_utc': str(start), 'end_utc_exclusive': str(end), 'timezone': zone,
                     'currency': 'Separate order-currency totals; no exchange conversion.',
                     'cohort': 'Issue-period offers, outcomes as of now; stages are independent paths.',

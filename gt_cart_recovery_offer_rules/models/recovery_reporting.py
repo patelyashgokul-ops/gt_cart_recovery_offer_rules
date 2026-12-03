@@ -2,6 +2,7 @@
 import math
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, ValidationError
 from .recovery_rule import MANAGER
 
 
@@ -68,4 +69,24 @@ class ReportingOrder(models.Model):
 
     recovery_analytics_offer_ids = fields.One2many('gt.cart.recovery.offer', 'recovered_order_id', readonly=True)
     recovery_analytics_event_ids = fields.One2many('gt.cart.recovery.event', 'sale_order_id', readonly=True)
+
+
+class RecoveryReportWizard(models.TransientModel):
+    _name = 'gt.cart.recovery.report.wizard'
+    _description = 'Select Recovery Report Currency'
+
+    currency_id = fields.Many2one('res.currency', required=True, default=lambda s: s.env.company.currency_id)
+
+    def action_open(self):
+        self.ensure_one()
+        if not self.env.user.has_group(MANAGER):
+            raise AccessError('Financial reports require a Recovery Manager.')
+        self.check_access('read')
+        view = self.env.ref('gt_cart_recovery_offer_rules.recovery_revenue_pivot')
+        return {'type': 'ir.actions.act_window', 'name': 'Gross recovery activity · ' + self.currency_id.name,
+            'res_model': 'gt.cart.recovery.offer', 'view_mode': 'pivot,list,form',
+            'views': [(view.id, 'pivot'), (False, 'list'), (False, 'form')],
+            'domain': [('currency_id', '=', self.currency_id.id), ('state', '=', 'redeemed'),
+                ('redemption_status', '=', 'redeemed'), ('financial_complete', '=', True)],
+            'context': {'pivot_measures': ['recovered_revenue', 'recovered_profit', 'recovered_discount']}}
 
