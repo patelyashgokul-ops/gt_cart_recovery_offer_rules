@@ -40,7 +40,10 @@ class ReportingOffer(models.Model):
                 isinstance(snap.get(k), (int, float)) and not isinstance(snap[k], bool)
                 and math.isfinite(snap[k]) for k in ('net_revenue', 'cost', 'discount'))
             complete = bool(complete and snap.get('currency_id') == offer.currency_id.id
-                            and snap['net_revenue'] > 0 and snap['cost'] >= 0 and snap['discount'] > 0)
+                            and snap.get('order_id') == offer.recovered_order_id.id
+                            and snap.get('company_id') == offer.company_id.id
+                            and snap.get('website_id') == offer.website_id.id
+                            and snap['net_revenue'] > 0 and snap['cost'] > 0 and snap['discount'] > 0)
             offer.financial_complete = complete
             offer.recovered_revenue = snap['net_revenue'] if complete else 0
             offer.recovered_cost = snap['cost'] if complete else 0
