@@ -136,7 +136,7 @@ class RecoveryReminder(models.Model):
             first._lock()
             if (first.reminder_type != 'first' or first.sale_order_id != order
                     or first.abandonment_episode_key != episode or first.state != 'sent'
-                    or order.state != 'draft' or (first.offer_id and first.offer_id.state != 'active')
+                    or order.state not in ('draft', 'sent') or (first.offer_id and first.offer_id.state != 'active')
                     or not first.sent_at or not first.rule_snapshot.get('second_reminder_enabled')):
                 return self.browse()
             rule, snapshot = first.rule_id, first.rule_snapshot
@@ -210,6 +210,8 @@ class RecoveryReminder(models.Model):
         if self.offer_id and self.offer_id._protected_reservation():
             return 'DEFER_PAYMENT'
         service = self.env['gt.cart.recovery.service'].sudo().with_company(self.company_id)
+        if service._payment_states(order.sudo()) & {'draft', 'pending', 'authorized'}:
+            return 'DEFER_PAYMENT'
         result = service._evaluate(order.sudo(), prior_offer=self.offer_id.sudo() if self.offer_id else None)
         if result['reason_code'] in ('PAYMENT_IN_PROGRESS', 'PAYMENT_STATUS_UNKNOWN'):
             return 'DEFER_PAYMENT'
