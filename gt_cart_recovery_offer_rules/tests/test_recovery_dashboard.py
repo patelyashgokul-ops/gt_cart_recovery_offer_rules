@@ -170,3 +170,66 @@ class TestRecoveryDashboard(RecoveryCase):
         self.assertEqual(offer.state, 'active')
         desk._record(order, 'MISSING_PRODUCT_COST', offer=offer)
         self.assertEqual(desk.search_count([('sale_order_id', '=', order.id)]), 2)
+
+    def test_fixed_cap_is_not_margin_reduction(self):
+        self.rule.write({'maximum_discount_amount_enabled': True, 'maximum_discount_amount': 20})
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        order.with_user(self.manager).action_confirm()
+        row = self.data()['financial'][0]
+        self.assertEqual(row['fixed_cap_reduction'], 10)
+        self.assertEqual(row['margin_reduction'], 7.5)
+        self.assertEqual(row['recovered_discount'], 12.5)
+
+    def test_mixed_currencies_are_separate_and_filterable(self):
+        order, offer = self.issued()
+        self.assertTrue(offer._apply_redemption())
+        order.with_user(self.manager).action_confirm()
+        currency = self.make_currency(code='XRP5', rate=2)
+        foreign = self.make_cart(self.line(price=400), currency=currency)
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at=%s WHERE id=%s',
+            [fields.Datetime.now() - timedelta(hours=3), foreign.id])
+        foreign.invalidate_recordset()
+        result = self.env['gt.cart.recovery.service']._generate(foreign)
+        self.assertTrue(result['eligible'], result)
+        other = self.env[OFFER].browse(result['offer_id'])
+        self.assertTrue(other._apply_redemption())
+        foreign.with_user(self.manager).action_confirm()
+        self.assertEqual(len(self.data()['financial']), 2)
+        filtered = self.data(currency_id=currency.id)
+        self.assertEqual(len(filtered['financial']), 1)
+        self.assertEqual(filtered['financial'][0]['currency'], currency.name)
+        self.assertEqual(filtered['counts']['offers'], 1)
+        self.assertEqual(filtered['counts']['recovered'], 1)
+        self.assertEqual(len(self.data(user=self.reader, currency_id=currency.id)['financial']), 0)
+
+    def test_comparisons_preserve_rule_names_and_cohort(self):
+        order, offer = self.issued()
+        issued_name = self.rule.name
+        self.assertTrue(offer._apply_redemption())
+        order.with_user(self.manager).action_confirm()
+        self.rule.name = 'Changed name after issue'
+        data = self.data()
+        row = data['comparisons']['issued_rule_name'][0]
+        self.assertIn(issued_name, row['name'])
+        self.assertNotIn(self.rule.name, row['name'])
+        self.assertEqual(row['conversion'], 100)
+        self.assertEqual(row['financial'][0]['revenue'], 187.5)
+
+    def test_native_scheduler_evidence_not_configuration_only(self):
+        cron = self.env.ref(ADDON + '.cron_recovery_detect')
+        cron.write({'lastcall': False, 'failure_count': 0})
+        self.assertEqual(self.data()['health'][0]['status'], 'Not Yet Run')
+        cron.write({'lastcall': fields.Datetime.now(), 'failure_count': 1})
+        self.assertEqual(self.data()['health'][0]['status'], 'Failed')
+
+    def test_financial_export_and_report_currency_domain(self):
+        _, offer = self.issued()
+        exporter = self.make_user('phase5-export', ADDON + '.group_recovery_user,base.group_allow_export')
+        with self.assertRaises(AccessError):
+            offer.with_user(exporter).export_data(['recovered_profit'])
+        wizard = self.env['gt.cart.recovery.report.wizard'].with_user(self.manager).create({})
+        action = wizard.action_open()
+        self.assertIn(('currency_id', '=', self.company.currency_id.id), action['domain'])
+        with self.assertRaises(AccessError):
+            wizard.with_user(self.reader).action_open()

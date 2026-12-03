@@ -2,6 +2,7 @@ import { Component, onWillStart, proxy, useProps } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardActionServiceProps } from "@web/webclient/actions/action_plugin";
+import { formatMonetary } from "@web/views/fields/formatters";
 
 export class RecoveryDashboard extends Component {
     static template = "gt_cart_recovery_offer_rules.Dashboard";
@@ -56,8 +57,9 @@ export class RecoveryDashboard extends Component {
     }
 
     money(value, currency) {
-        // Test/custom Odoo currencies need not be ISO 4217 codes.
-        return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value)} ${currency}`;
+        const currencyId = this.state.data.financial.find((row) => row.currency === currency)?.currency_id
+            || this.state.data.options.currency_id.find((row) => row.name === currency)?.id;
+        return `${formatMonetary(value, { currencyId })} (${currency})`;
     }
 
     get cards() {
