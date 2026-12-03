@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import copy
 
 from odoo import fields, http
 from odoo.http import request
@@ -31,11 +32,14 @@ class RecoveryRedemption(http.Controller):
                 'This recovery payment is unavailable. Please review your cart before trying again.'}, status=409)
         # Native HTTP commits/closes the claim transaction before iterating this
         # streamed response. The iterator owns fresh read-only/network and
-        # persistence cursor boundaries, and captures no request/record objects.
+        # persistence cursor boundaries. Native provider utilities require the
+        # HTTP context; retain a shallow request shell without its database env.
         context = {'allowed_company_ids': [offer.company_id.id], 'website_id': offer.website_id.id,
                    'lang': request.env.lang}
+        preparation_request = copy.copy(request._get_current_object())
+        preparation_request.env = None
         response = request.make_response(stream_preparation(request.env.registry, request.env.uid,
-            context, reservation.id, worker_key), headers=[('Content-Type', 'application/json'),
+            context, reservation.id, worker_key, preparation_request), headers=[('Content-Type', 'application/json'),
             ('Cache-Control', 'no-store, private'), ('Referrer-Policy', 'no-referrer'),
             ('X-Content-Type-Options', 'nosniff')])
         return response

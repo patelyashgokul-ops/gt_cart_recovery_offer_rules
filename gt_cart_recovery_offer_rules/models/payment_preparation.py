@@ -6,7 +6,7 @@ import secrets
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 from odoo.http.retrying import retrying
-from odoo.http import request
+from odoo.http import request, request_var
 
 from .redemption import internal, MESSAGE
 
@@ -48,7 +48,7 @@ def preparation_buffer(env):
     return value if isinstance(value, DeferredProviderWrites) else None
 
 
-def stream_preparation(registry, user_id, context, reservation_id, worker_key):
+def stream_preparation(registry, user_id, context, reservation_id, worker_key, http_request=None):
     """WSGI iterator: request/claim committed before this is evaluated.
 
     Each phase uses a fresh native cursor boundary. Network work is never
@@ -67,6 +67,7 @@ def stream_preparation(registry, user_id, context, reservation_id, worker_key):
             # Native provider utilities/QWeb use request.env even after the
             # dispatch cursor has closed. Bind only this fresh read-only env
             # for preparation, then restore the dispatched request immediately.
+            reset = request_var.set(http_request) if http_request else None
             previous_env = request.env if request else None
             try:
                 if request:
@@ -75,6 +76,8 @@ def stream_preparation(registry, user_id, context, reservation_id, worker_key):
             finally:
                 if request:
                     request.env = previous_env
+                if reset is not None:
+                    request_var.reset(reset)
         # Network phase has ended, its cursor and read snapshot are closed.
         with registry.cursor() as cr:
             env = api.Environment(cr, user_id, context)
