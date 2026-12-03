@@ -1,0 +1,14 @@
+<odoo>
+    <menuitem id="menu_cart_recovery" name="Cart Recovery" parent="website.menu_website_configuration"
+              groups="gt_cart_recovery_offer_rules.group_recovery_user" sequence="80"/>
+    <!-- Sequence 10 is reserved for a future dashboard. -->
+    <menuitem id="menu_recovery_offers" name="Recovery Offers" parent="menu_cart_recovery"
+              action="action_recovery_offers" sequence="20"/>
+    <menuitem id="menu_recovery_exceptions" name="Exceptions" parent="menu_cart_recovery"
+              action="action_recovery_exceptions" sequence="30"/>
+    <menuitem id="menu_recovery_history" name="Recovery History" parent="menu_cart_recovery"
+              action="action_recovery_history" sequence="40"/>
+    <menuitem id="menu_recovery_configuration" name="Configuration" parent="menu_cart_recovery" sequence="50"/>
+    <menuitem id="menu_recovery_rules" name="Recovery Rules" parent="menu_recovery_configuration"
+              action="action_recovery_rules" sequence="10"/>
+</odoo>

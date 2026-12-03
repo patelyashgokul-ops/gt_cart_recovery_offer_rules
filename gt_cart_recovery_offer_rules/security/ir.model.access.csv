@@ -1,0 +1,5 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_recovery_rule_user,recovery.rule.user,model_gt_cart_recovery_rule,group_recovery_user,1,0,0,0
+access_recovery_rule_manager,recovery.rule.manager,model_gt_cart_recovery_rule,group_recovery_manager,1,1,1,0
+access_recovery_offer_user,recovery.offer.user,model_gt_cart_recovery_offer,group_recovery_user,1,0,0,0
+access_recovery_event_user,recovery.event.user,model_gt_cart_recovery_event,group_recovery_user,1,0,0,0

@@ -1,0 +1,128 @@
+<odoo>
+    <record id="recovery_offer_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.list</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-muted="state in ('expired', 'cancelled')" decoration-warning="state == 'ineligible'">
+                <field name="reference"/>
+                <field name="state"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="rule_id"/>
+                <field name="customer_id"/>
+                <field name="created_at"/>
+                <field name="expires_at"/>
+                <field name="approved_discount"/>
+                <field name="currency_id"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="recovery_offer_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.form</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0" duplicate="0">
+                <header><field name="state" widget="statusbar"/></header>
+                <sheet>
+                    <group string="Offer Summary">
+                        <field name="reference"/>
+                        <field name="website_id"/>
+                        <field name="company_id"/>
+                        <field name="rule_id"/>
+                        <field name="exception_reason"/>
+                    </group>
+                    <group string="Cart Information">
+                        <field name="original_order_id"/>
+                        <field name="customer_id"/>
+                        <field name="currency_id"/>
+                        <field name="rule_currency_id"/>
+                        <field name="cart_fingerprint"/>
+                    </group>
+                    <group string="Financial Evaluation" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                        <field name="eligible_revenue"/>
+                        <field name="estimated_cost"/>
+                        <field name="original_gross_profit"/>
+                        <field name="original_margin_percent"/>
+                        <field name="minimum_margin_percent"/>
+                        <field name="requested_discount"/>
+                        <field name="maximum_safe_discount"/>
+                        <field name="maximum_discount_percent"/>
+                        <field name="percentage_discount_cap"/>
+                        <field name="fixed_cap_enabled"/>
+                        <field name="fixed_discount_cap"/>
+                        <field name="approved_discount"/>
+                        <field name="estimated_final_revenue"/>
+                        <field name="estimated_final_profit"/>
+                        <field name="estimated_final_margin_percent"/>
+                    </group>
+                    <group string="Offer Validity">
+                        <field name="created_at"/>
+                        <field name="expires_at"/>
+                    </group>
+                    <group string="Recovery Status">
+                        <field name="first_reminder_status"/>
+                        <field name="first_reminder_at"/>
+                        <field name="second_reminder_status"/>
+                        <field name="second_reminder_at"/>
+                        <field name="recovered_order_id"/>
+                        <field name="redeemed_at"/>
+                        <field name="cancellation_reason"/>
+                    </group>
+                    <notebook>
+                        <page string="Audit History" name="audit_history">
+                            <field name="event_ids">
+                                <list create="0" edit="0" delete="0">
+                                    <field name="event_datetime"/>
+                                    <field name="event_type"/>
+                                    <field name="user_id"/>
+                                    <field name="new_state"/>
+                                    <field name="reason_code"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="recovery_offer_search" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.search</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="reference"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="rule_id"/>
+                <field name="customer_id"/>
+                <field name="state"/>
+                <filter name="ineligible" string="Ineligible" domain="[('state', '=', 'ineligible')]"/>
+                <filter name="expired" string="Expired" domain="[('state', '=', 'expired')]"/>
+                <filter name="active" string="Active" domain="[('state', '=', 'active')]"/>
+                <separator/>
+                <filter name="group_website_id" string="Website" context="{'group_by': 'website_id'}"/>
+                <filter name="group_company_id" string="Company" context="{'group_by': 'company_id'}"/>
+                <filter name="group_rule_id" string="Rule" context="{'group_by': 'rule_id'}"/>
+                <filter name="group_customer_id" string="Customer" context="{'group_by': 'customer_id'}"/>
+                <filter name="group_state" string="State" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_recovery_offers" model="ir.actions.act_window">
+        <field name="name">Recovery Offers</field>
+        <field name="res_model">gt.cart.recovery.offer</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_offer_search"/>
+    </record>
+
+    <record id="action_recovery_exceptions" model="ir.actions.act_window">
+        <field name="name">Exceptions</field>
+        <field name="res_model">gt.cart.recovery.offer</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_offer_search"/>
+        <field name="domain">['|', ('state', '=', 'ineligible'), ('exception_reason', '!=', False)]</field>
+    </record>
+</odoo>

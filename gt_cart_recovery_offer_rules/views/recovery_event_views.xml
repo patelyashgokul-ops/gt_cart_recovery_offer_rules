@@ -1,0 +1,69 @@
+<odoo>
+    <record id="recovery_event_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.event.list</field>
+        <field name="model">gt.cart.recovery.event</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="event_datetime"/>
+                <field name="event_type"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="offer_id"/>
+                <field name="sale_order_id"/>
+                <field name="user_id"/>
+                <field name="new_state"/>
+                <field name="reason_code"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="recovery_event_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.event.form</field>
+        <field name="model">gt.cart.recovery.event</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0" duplicate="0">
+                <sheet>
+                    <group string="Recovery Event">
+                        <field name="event_type"/>
+                        <field name="event_datetime"/>
+                        <field name="user_id"/>
+                        <field name="company_id"/>
+                        <field name="website_id"/>
+                        <field name="offer_id"/>
+                        <field name="sale_order_id"/>
+                        <field name="previous_state"/>
+                        <field name="new_state"/>
+                        <field name="reason_code"/>
+                        <field name="message"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="recovery_event_search" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.event.search</field>
+        <field name="model">gt.cart.recovery.event</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="offer_id"/>
+                <field name="sale_order_id"/>
+                <field name="event_type"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+
+                <separator/>
+                <filter name="group_website_id" string="Website" context="{'group_by': 'website_id'}"/>
+                <filter name="group_company_id" string="Company" context="{'group_by': 'company_id'}"/>
+                <filter name="group_event_type" string="Event Type" context="{'group_by': 'event_type'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_recovery_history" model="ir.actions.act_window">
+        <field name="name">Recovery History</field>
+        <field name="res_model">gt.cart.recovery.event</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_event_search"/>
+    </record>
+</odoo>

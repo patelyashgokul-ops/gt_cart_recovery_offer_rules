@@ -1,0 +1,84 @@
+<odoo>
+    <record id="recovery_rule_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.rule.list</field>
+        <field name="model">gt.cart.recovery.rule</field>
+        <field name="arch" type="xml">
+            <list default_order="sequence,id">
+                <field name="sequence"/>
+                <field name="name"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="active"/>
+                <field name="minimum_cart_amount"/>
+                <field name="minimum_margin_percent"/>
+                <field name="maximum_discount_percent"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="recovery_rule_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.rule.form</field>
+        <field name="model">gt.cart.recovery.rule</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <group string="General Configuration">
+                        <field name="name"/>
+                        <field name="sequence"/>
+                        <field name="active"/>
+                        <field name="company_id"/>
+                        <field name="website_id" domain="[('company_id', '=', company_id)]" options="{'no_create': True}"/>
+                        <field name="currency_id"/>
+                    </group>
+                    <group string="Eligibility">
+                        <field name="minimum_cart_amount"/>
+                        <field name="abandonment_delay_hours"/>
+                    </group>
+                    <group string="Margin Protection" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                        <field name="minimum_margin_percent"/>
+                        <field name="maximum_discount_percent"/>
+                        <field name="maximum_discount_amount_enabled"/>
+                        <field name="maximum_discount_amount" invisible="not maximum_discount_amount_enabled" force_save="1"/>
+                    </group>
+                    <group string="Offer Timing">
+                        <field name="offer_validity_hours"/>
+                    </group>
+                    <group string="Product Exclusions">
+                        <field name="excluded_category_ids" widget="many2many_tags"/>
+                    </group>
+                    <group string="Notification Configuration">
+                        <field name="second_reminder_enabled"/>
+                        <field name="second_reminder_delay_hours" invisible="not second_reminder_enabled"/>
+                        <field name="no_discount_reminder_enabled"/>
+                    </group>
+                    <field name="notes" placeholder="Configuration notes"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="recovery_rule_search" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.rule.search</field>
+        <field name="model">gt.cart.recovery.rule</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <filter name="enabled" string="Enabled" domain="[('active', '=', True)]"/>
+                <filter name="disabled" string="Disabled" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_website_id" string="Website" context="{'group_by': 'website_id'}"/>
+                <filter name="group_company_id" string="Company" context="{'group_by': 'company_id'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_recovery_rules" model="ir.actions.act_window">
+        <field name="name">Recovery Rules</field>
+        <field name="res_model">gt.cart.recovery.rule</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_rule_search"/>
+        <field name="context">{'active_test': False}</field>
+    </record>
+</odoo>

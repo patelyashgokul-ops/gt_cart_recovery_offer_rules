@@ -1,0 +1,31 @@
+<odoo>
+    <record id="res_config_settings_view_form_recovery" model="ir.ui.view">
+        <field name="name">res.config.settings.form.cart.recovery</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="website.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='website']" position="inside">
+                <block title="Cart Recovery" id="gt_cart_recovery_settings" invisible="not website_id" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                    <setting string="Enable Cart Recovery Offer Rules" help="Apply the recovery policy configured for the selected website.">
+                        <field name="gt_cart_recovery_enabled"/>
+                        <button name="action_gt_recovery_rules" type="object" string="Recovery Rules"
+                                class="btn-link" invisible="not website_id"/>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+    <record id="website_form_recovery" model="ir.ui.view">
+        <field name="name">website.form.cart.recovery</field>
+        <field name="model">website</field>
+        <field name="inherit_id" ref="website.view_website_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='domain']" position="after">
+                <group string="Cart Recovery" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                    <field name="gt_cart_recovery_enabled"/>
+                    <button name="action_gt_recovery_rules" type="object" string="Recovery Rules" class="btn-link"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>
