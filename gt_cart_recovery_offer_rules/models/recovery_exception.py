@@ -53,7 +53,32 @@ class RecoveryException(models.Model):
     resolution_note = fields.Text()
     resolved_by = fields.Many2one('res.users', readonly=True)
     resolved_at = fields.Datetime(readonly=True)
+    legacy_key = fields.Char(readonly=True, copy=False)
+    _legacy_once = models.Constraint('UNIQUE(legacy_key)', 'Historical conditions are imported once.')
     _unresolved_condition = models.UniqueIndex("(sale_order_id, reason_code, COALESCE(offer_id, 0), COALESCE(reminder_id, 0)) WHERE state != 'resolved'")
+
+    def init(self):
+        # Existing audit evidence must remain visible when replacing the old
+        # exception offer filter. Never infer technical resolution from success.
+        self.env.cr.execute("SELECT to_regclass('gt_cart_recovery_event')")
+        if not self.env.cr.fetchone()[0]:
+            return
+        self.env.cr.execute("SELECT 1 FROM information_schema.columns WHERE table_name='gt_cart_recovery_event' AND column_name='reminder_id'")
+        if not self.env.cr.fetchone():
+            return  # Fresh install before reminder schema; there is no old evidence.
+        for code, (category, message) in REASONS.items():
+            self.env.cr.execute('''INSERT INTO gt_cart_recovery_exception
+                (reference, legacy_key, company_id, website_id, sale_order_id, offer_id, reminder_id,
+                 reason_code, category, explanation, recommended_resolution, severity,
+                 first_detected_at, last_detected_at, occurrence_count, state)
+                SELECT 'history-' || MIN(e.id)::text,
+                    %s || ':' || e.sale_order_id::text || ':' || COALESCE(e.offer_id,0)::text || ':' || COALESCE(e.reminder_id,0)::text,
+                    e.company_id,e.website_id,e.sale_order_id,e.offer_id,e.reminder_id,
+                    %s,%s,%s,%s,'warning', MIN(e.event_datetime),MAX(e.event_datetime),COUNT(*),'open'
+                FROM gt_cart_recovery_event e WHERE e.reason_code=%s AND e.sale_order_id IS NOT NULL
+                GROUP BY e.company_id,e.website_id,e.sale_order_id,e.offer_id,e.reminder_id
+                ON CONFLICT DO NOTHING''', [code, code, category, message,
+                    'Historical actionable evidence: review linked records and record a reason. Later success alone does not certify resolution.', code])
 
     def _manager(self):
         if not self.env.user.has_group(MANAGER):
