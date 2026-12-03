@@ -95,6 +95,12 @@ class ReportingReminder(models.Model):
     _inherit = 'gt.cart.recovery.reminder'
 
     currency_id = fields.Many2one(related='sale_order_id.currency_id', store=True, readonly=True)
+    cart_access_digest = fields.Char(exportable=False)
+
+    def _export_rows(self, fields, *, _is_toplevel_call=True):
+        if any(path and path[0].split('@')[0] == 'cart_access_digest' for path in fields):
+            raise AccessError('Recovery access proofs cannot be exported.')
+        return super()._export_rows(fields, _is_toplevel_call=_is_toplevel_call)
 
 
 class ReportingOrder(models.Model):

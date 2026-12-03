@@ -336,3 +336,12 @@ class TestRecoveryDashboard(RecoveryCase):
             self.issued()
         self.assertEqual(self.data(period='custom', date_start='2026-10-01', date_end='2026-10-01')['counts']['offers'], 0)
         self.assertEqual(self.data(period='custom', date_start='2026-10-02', date_end='2026-10-02')['counts']['offers'], 1)
+
+    def test_access_proofs_cannot_be_exported_even_by_manager(self):
+        order, offer = self.issued()
+        reminder = self.env['gt.cart.recovery.reminder']._schedule(order, offer=offer)
+        exporter = self.make_user('phase5-manager-export', ADDON + '.group_recovery_manager,base.group_allow_export')
+        self.assertFalse(reminder.with_user(exporter).fields_get()['cart_access_digest']['exportable'])
+        for records, paths in [(reminder, ['cart_access_digest']), (offer, ['reminder_ids/cart_access_digest'])]:
+            with self.assertRaises(AccessError):
+                records.with_user(exporter).export_data(paths)
