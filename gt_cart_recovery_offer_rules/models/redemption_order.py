@@ -1,5 +1,6 @@
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
+from odoo.http import request
 
 from .redemption import trusted, internal, MESSAGE
 from .recovery_rule import MANAGER
@@ -127,8 +128,11 @@ class RedemptionOrder(models.Model):
                 snapshots[offer.id] = reservation.snapshot
             else:
                 # Explicit backend/offline confirmation: no invented payment.
-                if not (self.env.su or self.env.user.has_group(MANAGER)):
+                actor_env = request.env if request else self.env
+                if not actor_env.user.has_group(MANAGER):
                     raise AccessError('Recovery order confirmation requires verified payment or a Recovery Manager.')
+                actor_env['gt.cart.recovery.margin.engine']._check_actor(order.with_env(actor_env))
+                order.with_env(actor_env).check_access('write')
                 snapshots[offer.id] = offer._validate_checkout() | {'confirmation_evidence': 'manager_offline', 'user_id': self.env.uid}
         pending = self.filtered(lambda order: not (order._recovery_offer() and order.state == 'sale'))
         result = super(RedemptionOrder, internal(pending)).action_confirm() if pending else True

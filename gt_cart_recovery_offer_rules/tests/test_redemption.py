@@ -446,3 +446,13 @@ class TestRedemption(RecoveryCase):
                 public_order.write({'partner_id': self.manager.partner_id.id})
             with self.assertRaises(AccessError):
                 public_order.action_confirm()
+
+    def test_sudo_portal_confirmation_does_not_become_offline_manager(self):
+        from types import SimpleNamespace
+        from ..models import redemption_order
+        order, offer = self.applied()
+        public_env = order.with_user(self.website.user_id).env
+        with patch.object(redemption_order, 'request', SimpleNamespace(env=public_env)):
+            with self.assertRaises(AccessError):
+                order.sudo().action_confirm()
+        self.assertFalse(offer.redeemed_at)
