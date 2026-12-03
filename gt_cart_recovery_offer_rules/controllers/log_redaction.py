@@ -15,7 +15,7 @@ class RecoveryURLFilter(logging.Filter):
         return True
 
 
-for name in ('werkzeug', 'odoo.http'):
+for name in ('werkzeug', 'odoo.http', 'odoo.http.server'):
     logger = logging.getLogger(name)
     if not any(isinstance(item, RecoveryURLFilter) for item in logger.filters):
         logger.addFilter(RecoveryURLFilter())

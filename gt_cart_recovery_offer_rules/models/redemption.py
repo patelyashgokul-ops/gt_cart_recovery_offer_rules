@@ -122,6 +122,12 @@ class RedemptionOffer(models.Model):
                 return empty
         else:
             # Same constant-time proof as native abandoned cart restoration. Email is not proof.
+            if not isinstance(cart_access_token, str) or len(cart_access_token) > 128:
+                return empty
+            try:
+                cart_access_token.encode('ascii')
+            except UnicodeError:
+                return empty
             if (not cart_access_token or not order.access_token
                     or not hmac.compare_digest(str(order.access_token), str(cart_access_token))):
                 return empty
