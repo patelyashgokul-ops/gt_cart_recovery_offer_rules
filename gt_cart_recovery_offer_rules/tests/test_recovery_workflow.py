@@ -242,5 +242,49 @@ class TestRecoveryWorkflow(RecoveryCase):
         for state, code in [('pending', 'PAYMENT_IN_PROGRESS'), ('authorized', 'PAYMENT_ALREADY_COMPLETED'),
                             ('done', 'PAYMENT_ALREADY_COMPLETED')]:
             # Fixture state writes do not contact a provider or invoke post-processing.
-            tx.write({'state': state})
+            tx.with_context(payment_safe_write=True).write({'state': state})
             self.assertEqual(service._evaluate(cart)['reason_code'], code)
+    def test_current_currency_limits(self):
+        self.customer.email = 'recovery@example.test'
+        self.product.standard_price = 50
+        self.rule.maximum_discount_percent = 15
+        currency = self.make_currency(rate=2, code='XP2')
+        self.env['res.currency.rate'].create({'name': fields.Date.today(), 'currency_id': currency.id,
+                                              'company_id': self.company.root_id.id, 'rate': 3})
+        cart = self.make_cart(self.line(price=200), currency=currency)
+        self.env.cr.execute('UPDATE sale_order SET gt_recovery_activity_at = %s WHERE id = %s',
+                            [fields.Datetime.now() - timedelta(hours=3), cart.id])
+        cart.invalidate_recordset()
+        service = self.env['gt.cart.recovery.service']
+        self.rule.minimum_cart_amount = 75
+        self.assertEqual(service._evaluate(cart)['reason_code'], 'NO_MATCHING_RULE')
+        self.rule.minimum_cart_amount = 60
+        result = service._generate(cart)
+        self.assertTrue(result['eligible'], result)
+        offer = self.env[OFFER].browse(result['offer_id'])
+        self.assertEqual(offer.rate_context['multiplier'], 3)
+        self.assertEqual(offer.approved_discount, 12.5)
+
+    def test_existing_offer_configuration_and_promotion_invalidation(self):
+        from odoo import Command
+        service = self.env['gt.cart.recovery.service']
+        for mode in ('website', 'margin', 'promotion'):
+            with self.subTest(mode=mode):
+                self.website.gt_cart_recovery_enabled = True
+                self.rule.minimum_margin_percent = 20
+                cart = self.cart()
+                offer = self.env[OFFER].browse(service._generate(cart)['offer_id'])
+                if mode == 'website':
+                    self.website.gt_cart_recovery_enabled = False
+                elif mode == 'margin':
+                    self.rule.minimum_margin_percent = 24
+                else:
+                    discount = self.make_product(cost=1, name='Existing order discount')
+                    self.company.sale_discount_product_id = discount
+                    cart.order_line = [self.line(discount, price=-1)]
+                self.assertFalse(offer._revalidate()['eligible'])
+                self.assertEqual(offer.state, 'cancelled')
+                self.assertEqual(offer.approved_discount, 12.5)
+                with self.assertRaises(AccessError):
+                    offer.with_user(self.reader).action_cancel()
+

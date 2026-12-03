@@ -1,6 +1,7 @@
 import logging
 from odoo import api, fields, models, tools
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
+from .recovery_rule import MANAGER
 _logger = logging.getLogger(__name__)
 from .margin_engine import _number
 
@@ -9,8 +10,21 @@ class RecoveryService(models.AbstractModel):
     _name = 'gt.cart.recovery.service'
     _description = 'Internal cart recovery evaluation service'
 
+    def _classification(self, code):
+        if code == 'ELIGIBLE':
+            return 'success'
+        if code in ('CART_NOT_ABANDONED', 'PAYMENT_IN_PROGRESS', 'PAYMENT_STATUS_UNKNOWN'):
+            return 'temporarily_deferred'
+        if code in ('TECHNICAL_PROCESSING_FAILURE', 'CURRENCY_CONVERSION_FAILED'):
+            return 'technical_failure'
+        if code in ('INVALID_CART', 'COMPANY_MISMATCH', 'EMPTY_CART', 'CUSTOMER_MISSING',
+                    'EMAIL_MISSING', 'EMAIL_INVALID', 'UNSUPPORTED_CART_STRUCTURE',
+                    'MISSING_PRODUCT_COST', 'INVALID_PRODUCT_COST', 'CART_CHANGED'):
+            return 'invalid_for_current_contents'
+        return 'business_rejection'
+
     def _result(self, code, **values):
-        return dict(eligible=code == 'ELIGIBLE', reason_code=code,
+        return dict(eligible=code == 'ELIGIBLE', reason_code=code, classification=self._classification(code),
                     reason_message=code.replace('_', ' ').capitalize(),
                     outcome='eligible' if code == 'ELIGIBLE' else
                     ('deferred' if code in ('CART_NOT_ABANDONED', 'PAYMENT_IN_PROGRESS') else 'ineligible'),
@@ -23,6 +37,7 @@ class RecoveryService(models.AbstractModel):
         return set(order.sudo().transaction_ids.mapped('state'))
 
     def _evaluate(self, order, prior_offer=None):
+        order = order.with_env(self.env)
         order.ensure_one()
         engine = self.env['gt.cart.recovery.margin.engine']
         engine._check_actor(order)
@@ -78,6 +93,7 @@ class RecoveryService(models.AbstractModel):
                    'existing_promotion': 'EXISTING_PROMOTION', 'invalid_currency': 'CURRENCY_CONVERSION_FAILED',
                    'no_discount_available': 'NO_SAFE_DISCOUNT', 'unsupported_line': 'UNSUPPORTED_CART_STRUCTURE'}
         result['reason_code'] = mapping.get(result['reason_code'], result['reason_code'].upper())
+        result['classification'] = self._classification(result['reason_code'])
         result['outcome'] = 'eligible' if result['eligible'] else 'ineligible'
         result['cart_fingerprint'] = order._recovery_fingerprint()
         result['reminder_eligible'] = bool(result['reason_code'] == 'NO_SAFE_DISCOUNT' and selected.no_discount_reminder_enabled)
@@ -90,6 +106,8 @@ class RecoveryService(models.AbstractModel):
         return result
 
     def _generate(self, order):
+        order = order.with_env(self.env)
+        order.ensure_one()
         with self.env.cr.savepoint():
             return self._generate_locked(order)
 
@@ -126,6 +144,8 @@ class RecoveryService(models.AbstractModel):
         return result | {'offer_id': offer.id, 'generated': True}
 
     def _process_batch(self, after_id=0, limit=50, generate=False):
+        if not (self.env.su or self.env.user.has_group(MANAGER)):
+            raise AccessError('Only Recovery Managers can process recovery batches.')
         if not 1 <= limit <= 200:
             raise ValueError('Batch size must be between 1 and 200')
         orders = self.env['sale.order'].search([
