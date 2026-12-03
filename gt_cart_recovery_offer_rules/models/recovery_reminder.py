@@ -71,12 +71,15 @@ class RecoveryReminder(models.Model):
     def _update(self, vals):
         if 'state' in vals and self and self.state != vals['state']:
             vals = dict(vals, previous_delivery_state=self.state)
-        result = super(RecoveryReminder, self.sudo()).write(vals)
-        if 'state' in vals and self.offer_id:
+        return super(RecoveryReminder, self.sudo()).write(vals)
+
+    def _sync_offer_status(self):
+        # Reconcile in a later business transaction. SMTP postprocessing must
+        # not update an offer a concurrent purchase may already have closed.
+        if self.offer_id:
             prefix = self.reminder_type + '_reminder'
             self.offer_id._internal_update({prefix + '_status': self.state if self.state in ('queued', 'sent', 'failed') else False,
                                            prefix + '_at': self.sent_at if self.state == 'sent' else False})
-        return result
 
     def _actor(self):
         if not (self.env.su or self.env.user.has_group(MANAGER)):

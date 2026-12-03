@@ -13,5 +13,6 @@ class RecoveryStop(http.Controller):
         else:
             response = request.render('gt_cart_recovery_offer_rules.recovery_stop_confirm')
         response.headers.update({'Cache-Control': 'no-store, private', 'Referrer-Policy': 'no-referrer',
-                                 'X-Robots-Tag': 'noindex, nofollow'})
+                                 'X-Robots-Tag': 'noindex, nofollow',
+                                 'Content-Security-Policy': "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"})
         return response

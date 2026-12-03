@@ -278,6 +278,7 @@ class RecoveryAutomation(models.AbstractModel):
                         reason = reminder._eligibility()
                         if reason and reason != 'DEFER_PAYMENT':
                             reminder._suppress(reason)
+                reminder._sync_offer_status()
                 if reminder.state == 'sent' and reminder.reminder_type == 'first':
                     self.env['gt.cart.recovery.reminder']._schedule(reminder.sale_order_id, first=reminder)
                     reminder._update({'work_at': False})
