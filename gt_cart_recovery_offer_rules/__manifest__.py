@@ -29,7 +29,7 @@
     "installable": True,
     "application": True,
     "auto_install": False,
-    "images": ["static/description/banner.png"],
+    "images": ["static/description/cover.png"],
     "uninstall_hook": "uninstall_hook",
     "assets": {
         "web.assets_backend": [
