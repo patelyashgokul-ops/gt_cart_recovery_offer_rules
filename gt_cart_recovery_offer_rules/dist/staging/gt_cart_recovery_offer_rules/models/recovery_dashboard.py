@@ -272,7 +272,7 @@ class RecoveryDashboard(models.AbstractModel):
                     'cohort': 'Issue-period offers, outcomes as of now; stages are independent paths.',
                     'activity': 'Successful redemptions in period, including subsequently cancelled orders; not net of returns.',
                     'operations': 'Current state as of refresh; active offers remain subject to checkout revalidation.',
-                    'history': 'Abandonment episode reporting begins with Phase 5 instrumentation; earlier unrecorded episodes are incomplete.'}}
+                    'history': 'Abandonment episode reporting begins when episode tracking is installed; earlier unrecorded episodes are incomplete.'}}
 
     @api.model
     def get_action(self, metric, filters=None):

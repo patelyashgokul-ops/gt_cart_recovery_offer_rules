@@ -35,7 +35,7 @@ Conversion divides redeemed offers from the selected issue cohort by offers issu
 
 Recovered revenue, used discount and estimated gross product profit use finalized checkout/redemption snapshots. Financial totals remain separate by order currency; no current exchange conversion occurs. Gross margin is total estimated profit divided by total recovered product revenue. Margin-specific discount reduction compares the originally requested discount, after percentage/fixed caps, with issued approval. Fixed-cap reduction is shown separately. Neither is guaranteed incremental profit or realized savings.
 
-Missing finalized snapshots are excluded from financial sums and counted as incomplete. Historical issue dates use activation audit evidence. Abandonment episode statistics begin with Phase 5 instrumentation; older events lacking episode evidence are incomplete and are not reconstructed from mutable current carts. Rule names are preserved on newly issued offers. Earlier issued records may lack a rule-name snapshot.
+Missing finalized snapshots are excluded from financial sums and counted as incomplete. Historical issue dates use activation audit evidence. Abandonment episode statistics begin when episode tracking is installed; older events lacking episode evidence are incomplete and are not reconstructed from mutable current carts. Rule names are preserved on newly issued offers. Earlier issued records may lack a rule-name snapshot.
 
 Recovery activity includes originally successful orders subsequently cancelled; cancellations are separately counted. Offers remain redeemed. Reports do not calculate net revenue after returns/refunds or accounting profit. Shipping, payment fees and operating costs are excluded.
 
@@ -75,21 +75,21 @@ Recovery automation owns native cart reminders only for explicitly managed websi
 
 Development evidence and automated tests are retained separately by the publisher.
 
-## Phase 2 internal evaluation (historical scope)
+## Manual cart evaluation
 
-Recovery Managers with standard Sales access can open **Website > Cart Recovery > Evaluate Website Cart**. Preview shows the selected rule and financial limits without creating an offer. Generate rechecks the cart under a transaction lock and creates or returns an approved backend offer. This describes the Phase 2 foundation; personal redemption and automation are now implemented in Phases 3 and 4.
+Recovery Managers with standard Sales access can open **Website > Cart Recovery > Evaluate Website Cart**. Preview shows the selected rule and financial limits without creating an offer. Generate rechecks the cart under a transaction lock and creates or returns an approved backend offer.
 
-Phase 2 service evaluation uses current UTC-date verified exchange rates and retains the conversion context. The standalone Phase 1 margin-engine interface retains its quotation-date default for backward compatibility. Existing offers preserve stricter original limits during revalidation.
+Service evaluation uses current UTC-date verified exchange rates and retains the conversion context. The standalone margin-engine interface retains its quotation-date default. Existing offers preserve stricter original limits during revalidation.
 
 Abandonment uses a dedicated activity timestamp. New carts start at creation; legacy carts without a reliable timestamp receive a conservative observation baseline on upgrade. Verified customer cart mutations and checkout interaction update activity. Internal recovery processing does not reset it. A new episode requires a subsequent verified customer interaction and another full abandonment period.
 
-## Phase 3 personal redemption
+## Personal redemption
 
-The addon now implements personal credentials, a customer landing page, CSRF-protected acceptance, explicit cart switching, standard managed loyalty allocations, exact untaxed discount/margin verification, protected checkout snapshots, payment associations and idempotent redemption. Credentials are issued only by private controlled delivery/test code; automated email delivery uses the separate Phase 4 activation controls. Original financial snapshots cannot be edited.
+The addon implements personal credentials, a customer landing page, CSRF-protected acceptance, explicit cart switching, standard managed loyalty allocations, exact untaxed discount/margin verification, protected checkout snapshots, payment associations and idempotent redemption. Credentials are issued only by controlled private delivery services. Automated email delivery requires separate website activation. Original financial snapshots cannot be edited.
 
-Phase 3 now supports native PayPal preparation and verified asynchronous completion through a committed reservation and a separate CSRF-protected provider-preparation step. Native provider requests run in a fresh read-only transaction; inspected native writes are persisted after network work. Native Pay on Invoice and explicit authorized manager offline confirmation are supported without inventing cash receipt. Saved-token/vault, Wire Transfer and unaudited gateways are unavailable for recovery carts. Ordinary checkout retains native behavior. Full regression, independent concurrency, coupon HTTP isolation and a real native Demo browser purchase passed. Automated reminders and delivery are documented below. See `.test/phase_03_payment_flow.md` and `.test/phase_03_test_results.md`.
+Native PayPal preparation and verified asynchronous completion use a committed reservation and a separate CSRF-protected provider-preparation step. Native provider requests run in a fresh read-only transaction; inspected native writes are persisted after network work. Native Pay on Invoice and explicit authorized manager offline confirmation are supported without claiming cash receipt. Saved-token/vault, Wire Transfer and unaudited gateways are unavailable for recovery carts. Ordinary checkout retains native behavior. Automated reminders and delivery are documented below.
 
-## Phase 4 automation and communication
+## Automation and communication
 
 On the selected website, enable recovery rules, review the activation summary, then enable recovery automation. Automatic customer emails have a separate switch and default to disabled. Save automation before enabling email delivery in Website Settings. Both activation timestamps exclude earlier customer activity, including after re-enabling; historical carts remain available for manager evaluation. Turning off management or email cancels pending custom messages. Existing audit and offer history remain intact.
 
