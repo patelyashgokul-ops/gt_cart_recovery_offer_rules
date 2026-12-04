@@ -20,6 +20,15 @@ class TestReleaseSafety(RecoveryCase):
         self.assertEqual(offer.managed_coupon_id, coupon)
         self.assertTrue(order._recovery_managed_lines())
 
+    def test_uninstall_blocks_uncertain_delivery_without_cleanup(self):
+        order, offer = self.issued()
+        reminder = self.env['gt.cart.recovery.reminder']._schedule(order, offer=offer)
+        reminder._update({'state': 'delivery_uncertain'})
+        with self.assertRaises(UserError):
+            uninstall_hook(self.env)
+        self.assertEqual(reminder.state, 'delivery_uncertain')
+        self.assertTrue(offer.exists())
+
     def test_uninstall_disables_credentials_and_preserves_confirmed_sale(self):
         order, offer = self.applied()
         offer._issue_redemption_token()
