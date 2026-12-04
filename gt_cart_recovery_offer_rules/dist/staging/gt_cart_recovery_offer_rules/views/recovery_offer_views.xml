@@ -1,0 +1,155 @@
+<odoo>
+    <record id="recovery_offer_list" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.list</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-muted="state in ('expired', 'cancelled')" decoration-warning="state == 'ineligible'">
+                <field name="reference"/>
+                <field name="state"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="rule_id"/>
+                <field name="customer_id"/>
+                <field name="created_at"/>
+                <field name="expires_at"/>
+                <field name="approved_discount" widget="monetary"/>
+                <field name="currency_id" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="recovery_offer_form" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.form</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0" duplicate="0">
+                <header><button name="action_revalidate" type="object" string="Revalidate Offer" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_cancel" type="object" string="Cancel Offer" invisible="state not in ('draft', 'active')" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><button name="action_open_cart" type="object" string="Open Original Cart" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/><field name="state" widget="statusbar"/></header>
+                <sheet><div class="alert alert-info" role="status">Personal recovery credentials are issued by controlled delivery code. Automation and customer emails require separate website activation and explicit recipient permission.</div>
+                    <div class="oe_button_box" name="button_box"><button name="action_open_reminders" type="object" class="oe_stat_button" icon="fa-envelope" string="Reminders"/><button name="action_open_exceptions" type="object" class="oe_stat_button" icon="fa-exclamation-triangle" string="Exceptions" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/></div>
+                    <group string="Redemption and Checkout">
+                        <field name="redemption_status"/><field name="token_issued_at"/><field name="token_revoked_at"/>
+                        <field name="first_access_at"/><field name="last_access_at"/><field name="applied_at"/>
+                        <field name="redemption_attempt_count"/>
+                        <button name="action_release_unstarted_payment" type="object" string="Release Unstarted Checkout" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                        <button name="action_revoke_credential" type="object" string="Revoke Recovery Credential" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    </group>
+                    <group string="Checkout Evidence" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                        <field name="actual_discount" widget="monetary"/><field name="margin_review_required"/>
+                        <field name="application_snapshot"/><field name="checkout_snapshot"/><field name="final_snapshot"/>
+                        <field name="reservation_ids">
+                            <list create="0" edit="0" delete="0"><field name="transaction_id"/><field name="state"/><field name="preparation_state"/><field name="initiated_at"/><field name="prepared_at"/><field name="validated_at"/><field name="amount"/></list>
+                        </field>
+                    </group>
+                    <group string="Offer Summary">
+                        <field name="reference"/>
+                        <field name="website_id"/>
+                        <field name="company_id"/>
+                        <field name="rule_id"/>
+                        <field name="exception_reason"/><field name="latest_result" groups="gt_cart_recovery_offer_rules.group_recovery_manager"/>
+                    </group>
+                    <group string="Cart Information">
+                        <field name="original_order_id"/>
+                        <field name="customer_id"/>
+                        <field name="currency_id"/>
+                        <field name="rule_currency_id"/>
+                        <field name="cart_fingerprint"/>
+                    </group>
+                    <group string="Financial Evaluation" groups="gt_cart_recovery_offer_rules.group_recovery_manager">
+                        <field name="issued_at"/><field name="issued_rule_name"/>
+                        <field name="eligible_revenue" widget="monetary"/>
+                        <field name="estimated_cost" widget="monetary"/>
+                        <field name="original_gross_profit" widget="monetary"/>
+                        <field name="original_margin_percent"/>
+                        <field name="minimum_margin_percent"/>
+                        <field name="requested_discount" widget="monetary"/>
+                        <field name="maximum_safe_discount" widget="monetary"/>
+                        <field name="maximum_discount_percent"/>
+                        <field name="percentage_discount_cap" widget="monetary"/>
+                        <field name="fixed_cap_enabled"/>
+                        <field name="fixed_discount_cap" widget="monetary"/>
+                        <field name="approved_discount" widget="monetary"/>
+                        <field name="estimated_final_revenue" widget="monetary"/>
+                        <field name="estimated_final_profit" widget="monetary"/>
+                        <field name="estimated_final_margin_percent"/>
+                    </group>
+                    <group string="Finalized recovery activity" groups="gt_cart_recovery_offer_rules.group_recovery_manager" invisible="state != 'redeemed'">
+                        <field name="financial_complete"/>
+                        <div class="alert alert-warning" role="status" invisible="financial_complete">Finalized financial snapshots are incomplete. Recovery amounts are unavailable until verified evidence exists; this is not zero revenue or zero cost.</div>
+                        <group invisible="not financial_complete"><field name="recovered_revenue"/><field name="recovered_cost"/><field name="recovered_profit"/><field name="recovered_discount"/><field name="margin_reduction"/><field name="fixed_cap_reduction"/></group>
+                        <div class="text-muted">Estimated gross product profit uses the finalized cost snapshot. It excludes shipping, fees, operating costs and returns. Later cancellations remain part of gross recovery activity.</div>
+                    </group>
+                    <group string="Offer Validity">
+                        <field name="created_at"/>
+                        <field name="expires_at"/>
+                    </group>
+                    <group string="Recovery Status">
+                        <field name="first_reminder_status"/>
+                        <field name="first_reminder_at"/>
+                        <field name="second_reminder_status"/>
+                        <field name="second_reminder_at"/>
+                        <field name="recovered_order_id"/>
+                        <field name="redeemed_at"/>
+                        <field name="cancellation_reason"/>
+                    </group>
+                    <notebook>
+                        <page string="Audit History" name="audit_history">
+                            <field name="event_ids">
+                                <list create="0" edit="0" delete="0">
+                                    <field name="event_datetime"/>
+                                    <field name="event_type"/>
+                                    <field name="user_id"/>
+                                    <field name="new_state"/>
+                                    <field name="reason_code"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="recovery_offer_search" model="ir.ui.view">
+        <field name="name">gt.cart.recovery.offer.search</field>
+        <field name="model">gt.cart.recovery.offer</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="reference"/>
+                <field name="website_id"/>
+                <field name="company_id"/>
+                <field name="rule_id"/>
+                <field name="customer_id"/>
+                <field name="state"/>
+                <filter name="ineligible" string="Ineligible" domain="[('state', '=', 'ineligible')]"/>
+                <filter name="expired" string="Expired" domain="[('state', '=', 'expired')]"/>
+                <filter name="active" string="Active" domain="[('state', '=', 'active')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <filter name="changed" string="Invalidated Carts" domain="[('exception_reason', '=', 'CART_CHANGED')]"/>
+                <filter name="cost" string="Missing Costs" domain="[('exception_reason', '=', 'MISSING_PRODUCT_COST')]"/>
+                <filter name="margin" string="Margin Exceptions" domain="[('exception_reason', 'in', ['BELOW_MINIMUM_MARGIN', 'NO_SAFE_DISCOUNT', 'FINANCIAL_ELIGIBILITY_CHANGED'])]"/>
+                <filter name="payment" string="Payment Exceptions" domain="[('exception_reason', 'in', ['PAYMENT_IN_PROGRESS', 'PAYMENT_ALREADY_COMPLETED', 'PAYMENT_STATUS_UNKNOWN'])]"/>
+                <separator/>
+                <filter name="group_website_id" string="Website" context="{'group_by': 'website_id'}"/>
+                <filter name="group_company_id" string="Company" context="{'group_by': 'company_id'}"/>
+                <filter name="group_rule_id" string="Rule" context="{'group_by': 'rule_id'}"/>
+                <filter name="group_customer_id" string="Customer" context="{'group_by': 'customer_id'}"/>
+                <filter name="group_state" string="State" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_recovery_offers" model="ir.actions.act_window">
+        <field name="name">Recovery Offers</field>
+        <field name="res_model">gt.cart.recovery.offer</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_offer_search"/>
+    </record>
+
+    <record id="action_recovery_exceptions" model="ir.actions.act_window">
+        <field name="name">Exceptions</field>
+        <field name="res_model">gt.cart.recovery.offer</field>
+        <field name="view_mode">list,form</field>
+        <field name="search_view_id" ref="recovery_offer_search"/>
+        <field name="domain">['|', ('state', '=', 'ineligible'), ('exception_reason', '!=', False)]</field>
+    </record>
+</odoo>

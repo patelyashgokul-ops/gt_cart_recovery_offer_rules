@@ -1,0 +1,35 @@
+<odoo>
+    <template id="recovery_landing" name="Personal cart recovery offer">
+        <!-- web.layout supplies the standard HTML shell without website analytics. -->
+        <t t-set="title">Your cart is waiting for you</t>
+        <t t-set="head">
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <meta name="referrer" content="no-referrer"/>
+                <link rel="stylesheet" href="/gt_cart_recovery_offer_rules/static/src/css/recovery.css"/>
+        </t>
+        <t t-call="web.layout">
+            <main class="gt-recovery">
+                <div class="gt-brand">YOUR PERSONAL STORE OFFER</div>
+                <h1>Your cart is waiting for you</h1>
+                <t t-if="message">
+                    <p role="status" t-out="message"/>
+                    <a class="gt-button" href="/shop">Continue shopping</a>
+                </t>
+                <t t-else="">
+                    <p>Complete your purchase before this exclusive offer expires.</p>
+                    <div class="gt-offer"><strong t-out="discount"/><span>Exclusive Cart Recovery Offer</span></div>
+                    <ul class="gt-items"><li t-foreach="lines" t-as="line"><span t-out="line['name']"/><span>Quantity: <t t-out="line['quantity']"/></span></li></ul>
+                    <p>Offer expires: <strong t-out="expiry"/></p>
+                    <p class="gt-terms">Valid for this cart only. Cannot be combined with other promotions. Your offer and final total will be checked before payment.</p>
+                    <form method="post" action="/shop/cart/recovery/accept">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <label t-if="other_cart" class="gt-consent"><input type="checkbox" name="replace_cart" value="yes" required="required"/> Switch to this recovery cart. My current cart will be preserved separately.</label>
+                        <button class="gt-button" type="submit">Continue to Checkout</button>
+                    </form>
+                </t>
+            </main>
+        </t>
+    </template>
+<template id="recovery_stop_confirm" name="Stop recovery messages"><t t-call="web.layout"><div class="container py-5"><h1>Stop recovery messages</h1><p>Confirm that you want to stop cart recovery messages from this store.</p><form method="post"><input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><button class="btn btn-primary" type="submit">Stop recovery messages</button></form></div></t></template>
+<template id="recovery_stop_done" name="Recovery preferences updated"><t t-call="web.layout"><div class="container py-5"><h1>Preferences updated</h1><p>Valid recovery message permissions for this store have been withdrawn.</p></div></t></template>
+</odoo>
