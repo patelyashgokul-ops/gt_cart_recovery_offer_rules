@@ -42,7 +42,7 @@ def uninstall_hook(env):
         ('program_id', 'in', programs.ids)])
     for card in cards:
         super(RecoveryCard, card).write({'active': False, 'code': secrets.token_urlsafe(32)})
-    super(RecoveryProgram, programs).write({'active': False})
+    super(RecoveryProgram, internal(programs)).write({'active': False})
     # These private tables are intentionally outside ir.model; remove them
     # explicitly so a reinstall cannot resurrect bearer credential digests.
     env.cr.execute('DROP TABLE IF EXISTS gt_cart_recovery_email_secret')
