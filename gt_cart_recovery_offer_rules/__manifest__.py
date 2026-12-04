@@ -1,6 +1,6 @@
 {
     "name": "Cart Recovery Offer Rules",
-    "summary": "Protect estimated product margins on cart recovery discounts",
+    "summary": "Recover abandoned carts with personalized, margin-protected offers, secure redemption and automatic reminder management.",
     "version": "20.0.1.0.0",
     "category": "Website/eCommerce",
     "author": "Golok Technology",
@@ -26,6 +26,10 @@
         "views/recovery_menus.xml",
     ],
     "installable": True,
+    "application": True,
+    "auto_install": False,
+    "images": ["static/description/banner.png"],
+    "uninstall_hook": "uninstall_hook",
     "assets": {
         "web.assets_backend": [
             "gt_cart_recovery_offer_rules/static/src/js/recovery_dashboard.js",

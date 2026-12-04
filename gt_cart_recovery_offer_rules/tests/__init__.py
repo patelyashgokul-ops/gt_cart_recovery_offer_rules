@@ -8,3 +8,4 @@ from . import test_redemption
 from . import test_payment_preparation
 from . import test_recovery_automation
 from . import test_recovery_dashboard
+from . import test_release_safety
