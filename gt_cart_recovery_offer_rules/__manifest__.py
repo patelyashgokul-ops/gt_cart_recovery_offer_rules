@@ -5,6 +5,7 @@
     "category": "Website/eCommerce",
     "author": "Golok Technology",
     "support": "patelyash.gokul@gmail.com",
+    "live_test_url": "https://mail.google.com/mail/?view=cm&fs=1&to=patelyash.gokul%40gmail.com&su=Schedule%20Demo%20-%20Cart%20Recovery%20Offer%20Rules",
     "license": "OPL-1",
     "price": 99.0,
     "currency": "USD",
