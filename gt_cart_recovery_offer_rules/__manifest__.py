@@ -29,7 +29,7 @@
     "installable": True,
     "application": True,
     "auto_install": False,
-    "images": ["static/description/cover.png"],
+    "images": ["static/description/cart_recovery_offer_rules_banner.png"],
     "uninstall_hook": "uninstall_hook",
     "assets": {
         "web.assets_backend": [
