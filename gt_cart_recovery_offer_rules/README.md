@@ -1,5 +1,15 @@
 # Cart Recovery Offer Rules
 
+Recover identifiable abandoned website carts with personal, time-limited offers
+while protecting a configured minimum **estimated gross product margin**.
+Website-specific rules, controlled reminders, checkout validation and recovery
+analytics help stores follow up consistently and review completed outcomes.
+No conversion, profit or delivery result is guaranteed.
+
+Read [Troubleshooting and safe maintenance](TROUBLESHOOTING.md) for support,
+upgrade and mandatory pre-uninstall settlement instructions, and [the repeatable
+demonstration](DEMO.md) for a safe customer walkthrough.
+
 Odoo 20 Community addon by Golok Technology. Version 20.0.1.0.0, USD 99, OPL-1. Support is available at patelyash.gokul@gmail.com.
 
 ## Installation prerequisites
@@ -63,7 +73,7 @@ An internal evaluation can record a protected draft or ineligible offer with app
 
 Recovery automation owns native cart reminders only for explicitly managed websites. Native settings, templates and the global cron are preserved. Native scheduled selection excludes managed websites before its skip markers, and native manual/template paths reject managed episodes. Episodes handed off by the custom workflow stay protected from native duplicates even after management is disabled; a verified new customer activity episode can use native recovery again. Native prior-contact markers conservatively suppress the custom sequence.
 
-Local source evidence and test instructions are in `.test/`.
+Development evidence and automated tests are retained separately by the publisher.
 
 ## Phase 2 internal evaluation (historical scope)
 
@@ -93,4 +103,16 @@ Recovery Reminders separates pending, queued, sent, failed, uncertain, cancelled
 
 Purchase confirmation suppresses pending communication and closes unused incentives without counting redemption. Existing protected payment reservations preserve the agreed amount through expiry and late verified completion. Absolute expiry remains enforced at server-side redemption even before cron. Unused managed rewards are removed only from safe editable carts; confirmed financial and loyalty evidence is retained.
 
-Phase 4 evidence, test commands, real redacted email previews and browser screenshots are under `.test/phase_04_*.md` and `.test/screenshots/phase_04/`. No final analytics dashboard, external marketing service, customer ZIP or Apps Store landing page is included.
+The customer package includes a recovery dashboard, customer documentation and
+an Apps description. Publisher review and release verification are separate from
+installation; no external marketing platform or automatic publication is included.
+
+## Maintenance and uninstall
+
+See TROUBLESHOOTING.md before upgrading or removing the application. Stop HTTP,
+cron and mail workers and back up the database/filestore. Uninstall is blocked
+while recovery payments are unsettled or delivery handoffs are uncertain. Managed
+mail payloads and credentials are purged; editable cart rewards are removed;
+managed coupons are rotated and archived. Standard confirmed sales and payment
+evidence remain, with archived native loyalty references. Custom history,
+configuration and analytics do not survive uninstall or return on reinstall.
