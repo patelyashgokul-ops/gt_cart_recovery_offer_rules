@@ -16,6 +16,13 @@ def uninstall_hook(env):
         ('transaction_id.state', 'in', ['draft', 'pending', 'authorized']),
     ], limit=1):
         raise UserError('Settle or cancel all outstanding recovery payments and resolve payment reconciliation exceptions before uninstalling.')
+    if reservations.search_count([
+        ('state', '=', 'done'), '|', '|',
+        ('transaction_id.state', '!=', 'done'),
+        ('offer_id.state', '!=', 'redeemed'),
+        ('order_id.state', 'not in', ['sale', 'cancel']),
+    ], limit=1):
+        raise UserError('Finish recovery payment post-processing and order reconciliation before uninstalling.')
     if env['gt.cart.recovery.reminder'].sudo().search_count([
         ('state', '=', 'delivery_uncertain')], limit=1):
         raise UserError('Reconcile uncertain mail handoffs before uninstalling. Stop mail and cron workers before maintenance.')

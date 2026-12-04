@@ -2,6 +2,7 @@ from odoo.exceptions import UserError
 from .test_redemption import TestRedemption
 from .common import RecoveryCase
 from ..hooks import uninstall_hook
+from ..models.redemption import internal
 
 
 class TestReleaseSafety(RecoveryCase):
@@ -28,6 +29,18 @@ class TestReleaseSafety(RecoveryCase):
             uninstall_hook(self.env)
         self.assertEqual(reminder.state, 'delivery_uncertain')
         self.assertTrue(offer.exists())
+
+    def test_uninstall_blocks_done_payment_before_order_finalization(self):
+        order, offer = self.applied()
+        transaction = self.transaction(order)
+        internal(transaction).with_context(payment_safe_write=True)._set_done()
+        self.assertTrue(transaction._recovery_sync())
+        self.assertEqual(transaction._recovery_reservation().state, 'done')
+        self.assertEqual(order.state, 'draft')
+        with self.assertRaises(UserError):
+            uninstall_hook(self.env)
+        self.assertEqual(order.amount_total, 187.5)
+        self.assertTrue(order._recovery_managed_lines())
 
     def test_uninstall_disables_credentials_and_preserves_confirmed_sale(self):
         order, offer = self.applied()
