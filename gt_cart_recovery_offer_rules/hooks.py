@@ -1,7 +1,6 @@
 """Removal safety; standard confirmed sales and payment evidence are retained."""
 import secrets
 
-from odoo import fields
 from odoo.exceptions import UserError
 
 
